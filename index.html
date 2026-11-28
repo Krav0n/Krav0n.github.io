@@ -525,7 +525,7 @@ body.is-live .btn-kick .link-title::after {
 @keyframes accWave { 0% { opacity: 1; filter: brightness(1.8); } 100% { opacity: 0.55; filter: none; } }
 .acc-item.opening .acc-rise { animation: accRise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: calc(var(--i, 0) * 45ms + 120ms); }
 @keyframes accRise { 0% { opacity: 0; transform: translateY(14px) scale(0.96); filter: blur(3px); } 100% { opacity: 1; transform: none; filter: none; } }
-/* inside the scrolling emotes/badges grids: grow in place (no sliding) so the grid never overflows and shows a scrollbar */
+/* inside the emotes/badges grids: grow in place (no sliding) */
 .acc-item.opening .emotes-grid .acc-rise { animation-name: accPop; }
 @keyframes accPop { 0% { opacity: 0; transform: scale(0.85); filter: blur(3px); } 100% { opacity: 1; transform: none; filter: none; } }
 
@@ -562,7 +562,7 @@ body.is-live .btn-kick .link-title::after {
 .badge-item span { font-family: var(--font-display); font-size: 12px; font-weight: 600; color: #d4e6fb; text-align: center; }
 
 /* ── Channel Emotes ── */
-.acc-item--tall.open .acc-body { max-height: 1400px; }
+.acc-item--tall.open .acc-body { max-height: 4000px; }
 .acc-count {
   font-family: var(--font-display); font-size: 11.5px; font-weight: 700;
   padding: 3px 9px; border-radius: 10px; color: var(--foam);
@@ -570,7 +570,7 @@ body.is-live .btn-kick .link-title::after {
 }
 .emotes-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px;
-  padding-top: 16px; max-height: 470px; overflow-y: auto; scrollbar-width: thin;
+  padding-top: 16px;
 }
 .emote-item {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px;
