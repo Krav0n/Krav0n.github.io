@@ -136,7 +136,7 @@
     loadEmotes().then(function (list) {
       renderEmotes(list);
       writeCache(list);
-      if (note) note.textContent = 'מתעדכן אוטומטית מהערוץ ב-Kick';
+      if (note) note.textContent = '';
     }).catch(function (err) {
       console.warn('Emotes: loading failed', err);
       var c = readCache();
@@ -203,7 +203,7 @@
       }).filter(function (b) { return b.src; }).sort(function (a, b) { return a.months - b.months; });
       if (!list.length) return;
       renderBadges(list, true);
-      if (badgesNote) badgesNote.textContent = 'מתעדכן אוטומטית מהערוץ ב-Kick';
+      if (badgesNote) badgesNote.textContent = '';
       try { localStorage.setItem(BADGE_CACHE, JSON.stringify(list)); } catch (e) {}
     }).catch(function (err) { console.warn('Badges: loading failed', err); });
   }
