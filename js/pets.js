@@ -1,6 +1,6 @@
 /* ════════════════════════════════════════════════════════════════════════
    Krav0n Pets — buy a sea pet with Kick channel points, raise it here
-   Server: Cloudflare Worker "krav0n-pets" (code kept on the PC). URL in js/config.js → petsApi
+   Server: Cloudflare Worker "krav0n-pets" (code in pets-worker/). URL in js/config.js → petsApi
    Flow:  every visitor gets a personal code (saved in this browser)
           → buys the Kick reward and writes the code → Streamer.bot calls /api/redeem
           → this page notices the egg → visitor picks an animal → cares for it
