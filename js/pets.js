@@ -11,7 +11,7 @@
 
   var CFG = window.KRAV0N_CONFIG || {};
   var API = String(CFG.petsApi || '').replace(/\/+$/, '');
-  var PRICE = CFG.petPrice || 1200;
+  var PRICE = CFG.petPrice || 1000;
   var REWARD = CFG.petReward || 'חיית מחמד מהאוקיינוס';
   var ART = window.KPetArt;
 
