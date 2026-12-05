@@ -12,7 +12,7 @@
   var CFG = window.KRAV0N_CONFIG || {};
   var API = String(CFG.petsApi || '').replace(/\/+$/, '');
   var PRICE = CFG.petPrice || 1000;
-  var REWARD = CFG.petReward || 'חיית מחמד מהאוקיינוס';
+  var REWARD = CFG.petReward || 'גדלו את החיה!';
   var ART = window.KPetArt;
 
   /* Same numbers as the server (worker/src/index.js) */
@@ -253,7 +253,7 @@
       '<li>מספיק להיכנס פעם-פעמיים ביום: להאכיל, לשחק ולרחוץ.</li>' +
       '<li>כשהאנרגיה נגמרת הוא נרדם לבד, ומתעורר כשהוא נח.</li>' +
       '<li>בכל שעה של טיפול טוב הוא מתקדם לשלב הבא: תינוק ← צעיר (יום) ← בוגר (3 ימים) ← אגדי עם כתר (שבוע).</li>' +
-      '<li>⚠️ אם השובע, השמחה או הניקיון מגיעים ל-0 הוא חולה. אם לא מטפלים בו תוך 48 שעות, הוא מת וצריך לקנות חיה חדשה.</li>' +
+      '<li>⚠️ אם השובע, השמחה או הניקיון מגיעים ל-0 הוא חולה. אם לא מטפלים בו תוך 48 שעות, הוא מת, וכדי לאמץ חיה חדשה צריך לקנות שוב את <b>"' + esc(REWARD) + '"</b> בחנות הנקודות בקיק.</li>' +
       '</ul></details>' +
       '<div class="pt-device"><button class="pt-btn pt-btn--ghost pt-btn--sm" type="button" id="pLink">📱 פתיחה במכשיר אחר</button><span id="pLinkOut"></span></div>', 'pt-alive');
     $('pLink').onclick = makeLink;

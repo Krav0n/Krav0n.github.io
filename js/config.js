@@ -17,5 +17,5 @@ window.KRAV0N_CONFIG = {
   /* Pets server (Cloudflare Worker "krav0n-pets", code in pets-worker/). Empty = pets page shows "coming soon" */
   petsApi: 'https://krav0n-pets.tr1xergggg.workers.dev',
   petPrice: 1000,                 // Kick channel points — only shown on the page; the real price is set in the Kick reward
-  petReward: 'חיית מחמד מהאוקיינוס' // name of the Kick reward
+  petReward: 'גדלו את החיה!' // name of the Kick reward
 };
