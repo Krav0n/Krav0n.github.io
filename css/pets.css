@@ -237,3 +237,7 @@ body.pt-gaming { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .pt-pet, .pt-parade-item, .kpet *, .pt-rays, .pt-weed { animation: none !important; }
 }
+
+/* Seasonal falling effects (js/seasonal.js) go behind the cards on this page, not over the pets */
+body.pets-page .season-fx { z-index: 0; }
+body.pets-page .pt-card { background: rgba(7, 22, 48, 0.95); }
