@@ -22,7 +22,8 @@
   var DIE_AFTER = 48 * H;
   var ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   var CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
-  var KEY = 'krav0n-pet-code';
+  var KEY = 'krav0n-pet-code', SKEY = 'krav0n-pet-secret';
+  var B62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
   var doc = document, app = doc.getElementById('petApp');
   var $ = function (id) { return doc.getElementById(id); };
@@ -39,9 +40,19 @@
     for (var i = 0; i < 6; i++) out += ALPHA[b[i] % ALPHA.length];
     return out;
   }
-  var code = '';
-  try { code = localStorage.getItem(KEY) || ''; } catch (e) {}
-  if (!CODE_RE.test(code)) { code = newCode(); try { localStorage.setItem(KEY, code); } catch (e) {} }
+  /* code = public, typed into the Kick reward. secret = private, never shown, needed for every pet action */
+  function newSecret() {
+    var out = '', b = new Uint8Array(32);
+    (window.crypto || window.msCrypto).getRandomValues(b);
+    for (var i = 0; i < 32; i++) out += B62[b[i] % 62];
+    return out;
+  }
+  var code = '', secret = '';
+  try { code = localStorage.getItem(KEY) || ''; secret = localStorage.getItem(SKEY) || ''; } catch (e) {}
+  function saveIds() { try { localStorage.setItem(KEY, code); localStorage.setItem(SKEY, secret); } catch (e) {} }
+  if (!CODE_RE.test(code)) code = newCode();
+  if (!/^[A-Za-z0-9]{24,64}$/.test(secret)) secret = newSecret();
+  saveIds();
 
   /* ── server ────────────────────────────────────────────────────────── */
   var skew = 0;                       // server time − local time
@@ -142,16 +153,21 @@
       '</ol>' +
       '<p class="pt-wait"><span class="pt-dot"></span> מחכים לקנייה שלכם…</p>' +
       (errMsg ? '<p class="pt-err">' + esc(errMsg) + '</p>' : '') +
+      '<p class="pt-help pt-safe">🔒 הקוד הזה הוא רק לקנייה. גם אם מישהו אחר יראה אותו, הוא לא יוכל לגעת בחיה שלכם.</p>' +
       '<details class="pt-other"><summary>כבר יש לכם חיה במכשיר אחר?</summary>' +
-      '<form class="pt-row" id="ptSwitch"><input class="pt-input" id="ptSwitchIn" maxlength="8" placeholder="הקוד מהמכשיר השני" dir="ltr" autocomplete="off" spellcheck="false">' +
+      '<p class="pt-help">במכשיר שבו החיה שלכם, לחצו למטה על <b>"📱 פתיחה במכשיר אחר"</b>. תקבלו קוד חד-פעמי לעשר דקות. כתבו אותו כאן:</p>' +
+      '<form class="pt-row" id="ptSwitch"><input class="pt-input" id="ptSwitchIn" maxlength="8" placeholder="קוד חד-פעמי" dir="ltr" autocomplete="off" spellcheck="false">' +
       '<button class="pt-btn" type="submit">כניסה</button></form></details>', 'pt-buy');
     wireCopy('ptCode');
     $('ptSwitch').addEventListener('submit', function (e) {
       e.preventDefault();
       var c = $('ptSwitchIn').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!CODE_RE.test(c)) { toast('הקוד צריך להיות 6 אותיות ומספרים'); return; }
-      code = c; try { localStorage.setItem(KEY, code); } catch (er) {}
-      toast('מחפש את החיה של ' + code + '…'); load();
+      req('/api/join', { link: c }).then(function (d) {
+        if (!d || !d.ok) { toast('הקוד לא נכון או שפג תוקפו. צרו קוד חדש במכשיר השני'); return; }
+        code = d.code; secret = d.secret; saveIds(); status = 'loading';
+        toast('מחובר! טוען את החיה…'); load();
+      }).catch(function () { toast('אין חיבור לשרת'); });
     });
   }
 
@@ -185,7 +201,7 @@
     $('ptAdopt').addEventListener('submit', function (e) {
       e.preventDefault(); if (!chosen) return;
       var btn = $('ptAdoptBtn'); btn.disabled = true; btn.textContent = 'בוקע…';
-      req('/api/adopt', { code: code, species: chosen, name: $('ptName').value }).then(function (d) {
+      req('/api/adopt', { code: code, secret: secret, species: chosen, name: $('ptName').value }).then(function (d) {
         if (d && d.ok) { status = 'alive'; pet = d.pet; owner = d.owner; viewPet(); loadAqua(); say('שלום! אני ' + pet.name + '!', 3500); burst('🫧'); }
         else { toast('משהו השתבש, נסו שוב'); load(); }
       }).catch(function () { btn.disabled = false; btn.textContent = 'נסו שוב'; toast('אין חיבור לשרת'); });
@@ -238,9 +254,9 @@
       '<li>כשהאנרגיה נגמרת הוא נרדם לבד, ומתעורר כשהוא נח.</li>' +
       '<li>בכל שעה של טיפול טוב הוא מתקדם לשלב הבא: תינוק ← צעיר (יום) ← בוגר (3 ימים) ← אגדי עם כתר (שבוע).</li>' +
       '<li>⚠️ אם השובע, השמחה או הניקיון מגיעים ל-0 הוא חולה. אם לא מטפלים בו תוך 48 שעות, הוא מת וצריך לקנות חיה חדשה.</li>' +
-      '<li>אפשר לפתוח אותו גם בטלפון: בדף "כבר יש לכם חיה במכשיר אחר?" כותבים את הקוד ' + codeChip('ptCode') + '</li>' +
-      '</ul></details>', 'pt-alive');
-    wireCopy('ptCode');
+      '</ul></details>' +
+      '<div class="pt-device"><button class="pt-btn pt-btn--ghost pt-btn--sm" type="button" id="pLink">📱 פתיחה במכשיר אחר</button><span id="pLinkOut"></span></div>', 'pt-alive');
+    $('pLink').onclick = makeLink;
     $('aFeed').onclick = feed; $('aPlay').onclick = play; $('aClean').onclick = toggleClean; $('aSleep').onclick = toggleSleep;
     $('pRename').onclick = rename;
     var tank = $('pTank'), down = false;
@@ -284,8 +300,23 @@
         return '<div class="' + (i > st ? 'locked' : i === st ? 'now' : '') + '">' + ART.svg(pet.species, i, 'happy') + '<span>' + s.he + '</span></div>';
       }).join('');
     }
-    $('pMeta').innerHTML = 'אכל ' + pet.fed + ' דגים · שיחק ' + pet.games + ' משחקים · קוד ' + '<span dir="ltr">' + code + '</span>';
+    $('pMeta').textContent = 'אכל ' + pet.fed + ' דגים · שיחק ' + pet.games + ' משחקים';
     renderDirt();
+  }
+
+  var linkT = 0;
+  function makeLink() {
+    var out = $('pLinkOut'); out.textContent = 'יוצר קוד…';
+    req('/api/link', { code: code, secret: secret }).then(function (d) {
+      if (!d || !d.ok) { out.textContent = 'לא הצלחתי, נסו שוב'; return; }
+      clearInterval(linkT);
+      var upd = function () {
+        var left = d.exp - now(), m = Math.floor(left / 60e3), sec = Math.floor(left % 60e3 / 1e3);
+        if (left <= 0 || !$('pLinkOut')) { clearInterval(linkT); if ($('pLinkOut')) $('pLinkOut').textContent = 'פג התוקף. אפשר ליצור קוד חדש'; return; }
+        $('pLinkOut').innerHTML = 'במכשיר השני: "כבר יש לכם חיה במכשיר אחר?" ← <b class="pt-link" dir="ltr">' + d.link + '</b> · עוד ' + m + ':' + (sec < 10 ? '0' : '') + sec + ' · לשימוש אחד. אל תראו אותו לאף אחד';
+      };
+      upd(); linkT = setInterval(upd, 1000);
+    }).catch(function () { out.textContent = 'אין חיבור לשרת'; });
   }
 
   function renderDirt() {
@@ -314,7 +345,7 @@
   function act(a, extra) {
     if (busy) return Promise.resolve(null);
     busy = true; app.classList.add('busy');
-    var body = { code: code, a: a }; for (var k in extra || {}) body[k] = extra[k];
+    var body = { code: code, secret: secret, a: a }; for (var k in extra || {}) body[k] = extra[k];
     return req('/api/act', body).then(function (d) {
       busy = false; app.classList.remove('busy');
       if (d && d.pet) { pet = d.pet; if (pet.status !== 'alive') { status = pet.status; load(); return d; } }
@@ -440,8 +471,9 @@
 
   function load(quiet) {
     clearTimeout(pollT);
-    return req('/api/pet?code=' + code).then(function (d) {
-      if (!d || d.error) { if (!quiet) viewBuy(d && d.error === 'BAD_CODE' ? 'הקוד לא תקין' : ''); startPoll(); return; }
+    return req('/api/pet', { code: code, secret: secret }).then(function (d) {
+      if (d && d.error === 'BAD_SECRET') { code = newCode(); secret = newSecret(); saveIds(); return register().then(function () { return load(quiet); }); }
+      if (!d || d.error) { if (!quiet) viewBuy(); startPoll(); return; }
       var prev = status;
       status = d.status; owner = d.owner || '';
       if (d.status === 'alive') {
@@ -492,7 +524,7 @@
     adminReq({ do: 'list' }).then(function (d) {
       if (!d || d.error) { adminKey = ''; try { sessionStorage.removeItem('krav0n-pets-admin'); } catch (e) {} toast('מפתח שגוי'); adminView(); return; }
       try { sessionStorage.setItem('krav0n-pets-admin', adminKey); } catch (e) {}
-      var names = { redeem: '🛒 קנייה', 'redeem-badcode': '⚠️ קנייה עם קוד שגוי', 'redeem-haspet': '⚠️ קנייה כשכבר יש חיה', adopt: '🥚 אימוץ', died: '🕯️ מת', 'admin-give': '🎁 מתנה', 'admin-revive': '💖 החייאה', 'admin-fill': '💯 מילוי', 'admin-delete': '🗑️ מחיקה' };
+      var names = { redeem: '🛒 קנייה', 'redeem-badcode': '⚠️ קנייה עם קוד שגוי', 'redeem-unknown': '⚠️ קנייה עם קוד לא קיים', 'redeem-haspet': '⚠️ קנייה כשכבר יש חיה', adopt: '🥚 אימוץ', died: '🕯️ מת', 'admin-give': '🎁 מתנה', 'admin-revive': '💖 החייאה', 'admin-fill': '💯 מילוי', 'admin-delete': '🗑️ מחיקה' };
       box.innerHTML = '<div class="pt-adm-head"><h2 class="pt-h2">🛠️ ניהול חיות</h2><button class="pt-btn pt-btn--ghost pt-btn--sm" type="button" id="admOut">יציאה</button></div>' +
         '<details class="pt-other" open><summary>הגדרת Streamer.bot</summary>' +
         '<p class="pt-help">ב-Kick צרו פרס <b>"' + esc(REWARD) + '"</b> ב-' + PRICE + ' נקודות, עם <b>בקשת טקסט מהצופה</b>. ב-Streamer.bot צרו פעולה (Action) עם טריגר <b>Kick → Channel Reward → Reward Redemption</b> לפרס הזה, ותת-פעולה <b>Core → Network → Fetch URL</b> עם הכתובת הזו, ושמירת התשובה במשתנה <b>petResult</b>:</p>' +
@@ -527,7 +559,13 @@
   window.addEventListener('hashchange', adminView);
 
   /* ── start ─────────────────────────────────────────────────────────── */
+  function register(tries) {
+    tries = tries || 0;
+    return req('/api/register', { code: code, secret: secret }).then(function (d) {
+      if (d && d.error === 'TAKEN' && tries < 3) { code = newCode(); secret = newSecret(); saveIds(); return register(tries + 1); }
+    }).catch(function () {});
+  }
   if (!API) { viewOffline(); return; }
-  load(); loadAqua(); adminView();
+  register().then(function () { load(); }); loadAqua(); adminView();
   setInterval(function () { if (!doc.hidden) loadAqua(); }, 60e3);
 })();

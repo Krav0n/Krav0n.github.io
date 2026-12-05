@@ -70,12 +70,37 @@ async function init(db) {
       born INTEGER, last INTEGER, care INTEGER DEFAULT 0,
       hunger REAL, fun REAL, energy REAL, clean REAL, asleep INTEGER DEFAULT 0, neglect INTEGER DEFAULT 0,
       fed INTEGER DEFAULT 0, games INTEGER DEFAULT 0, lastPlay INTEGER DEFAULT 0, lastAct INTEGER DEFAULT 0,
-      died INTEGER DEFAULT 0, bought INTEGER, lives INTEGER DEFAULT 0)`),
+      died INTEGER DEFAULT 0, bought INTEGER, lives INTEGER DEFAULT 0, secret TEXT)`),
     db.prepare('CREATE INDEX IF NOT EXISTS pets_owner ON pets(owner)'),
-    db.prepare(`CREATE TABLE IF NOT EXISTS log (t INTEGER, action TEXT, code TEXT, owner TEXT, info TEXT)`)
+    db.prepare(`CREATE TABLE IF NOT EXISTS log (t INTEGER, action TEXT, code TEXT, owner TEXT, info TEXT)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS links (link TEXT PRIMARY KEY, code TEXT, secret TEXT, exp INTEGER)`)
   ]);
+  try { await db.prepare('ALTER TABLE pets ADD COLUMN secret TEXT').run(); } catch (e) { /* already there */ }
   ready = true;
 }
+async function sha(t) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(t)));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+const SECRET_RE = /^[A-Za-z0-9]{24,64}$/;
+function randomCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(6)); let o = ''; for (const x of b) o += A[x % A.length]; return o; }
+
+/* The 6-letter code is public (viewers type it in the Kick reward, so others may see it).
+   Only the browser that registered it holds the private secret; every pet action needs that secret. */
+async function auth(env, code, secret) {
+  if (!CODE_RE.test(code)) return { error: 'BAD_CODE' };
+  if (!SECRET_RE.test(String(secret || ''))) return { error: 'BAD_SECRET' };
+  const p = await getPet(env.DB, code);
+  if (!p || p.status === 'open') return { none: true, p };
+  const h = await sha(secret);
+  if (!p.secret) {                                  // pet from before secrets existed / given by admin: first owner device claims it
+    await env.DB.prepare('UPDATE pets SET secret = ? WHERE code = ? AND secret IS NULL').bind(h, code).run();
+    p.secret = h;
+  }
+  if (!safeEq(p.secret, h)) return { error: 'BAD_SECRET' };
+  return { p };
+}
+
 const getPet = (db, code) => db.prepare('SELECT * FROM pets WHERE code = ?').bind(code).first();
 async function savePet(db, p) {
   await db.prepare(`UPDATE pets SET owner=?, status=?, species=?, name=?, born=?, last=?, care=?, hunger=?, fun=?, energy=?, clean=?,
@@ -114,22 +139,26 @@ async function redeem(env, url) {
     if (o.status !== 'dead' && o.code !== code) { await log(env.DB, 'redeem-haspet', code, user); return text('HAS_PET'); }
   }
   let p = await getPet(env.DB, code);
-  if (p) {
+  if (!p) { await log(env.DB, 'redeem-unknown', code, user); return text('BAD_CODE'); }
+  if (p.status === 'open') {
+    Object.assign(p, { owner: user, status: 'egg', bought: now, lives: 1 });
+    await savePet(env.DB, p);
+  } else if (p) {
     simulate(p, now);
     if (p.status !== 'dead') { await savePet(env.DB, p); await log(env.DB, 'redeem-haspet', code, user); return text('HAS_PET'); }
     // the old pet died: same code gets a new egg
     Object.assign(p, { owner: user, status: 'egg', bought: now, lives: (p.lives || 0) + 1 });
     await savePet(env.DB, p);
-  } else {
-    await env.DB.prepare("INSERT INTO pets (code, owner, status, bought, lives) VALUES (?, ?, 'egg', ?, 1)").bind(code, user, now).run();
   }
   await log(env.DB, 'redeem', code, user);
   return text('OK');
 }
 
-async function getState(env, code) {
-  const p = await getPet(env.DB, code);
-  if (!p) return { status: 'none' };
+async function getState(env, code, secret) {
+  const a = await auth(env, code, secret);
+  if (a.error) return { error: a.error };
+  if (a.none) return { status: 'none' };
+  const p = a.p;
   const was = p.status;
   simulate(p, Date.now());
   if (p.status !== was || p.status === 'alive') await savePet(env.DB, p);
@@ -139,8 +168,8 @@ async function getState(env, code) {
 
 async function act(env, body) {
   const code = normCode(body.code);
-  if (!CODE_RE.test(code)) return json({ error: 'BAD_CODE' }, 400);
-  const st = await getState(env, code);
+  const st = await getState(env, code, body.secret);
+  if (st.error) return json({ error: st.error }, 403);
   const p = st._p;
   if (!p || p.status !== 'alive') return json({ error: 'NO_PET', status: st.status });
   const now = Date.now(), a = String(body.a || '');
@@ -190,13 +219,51 @@ async function adopt(env, body) {
   const code = normCode(body.code);
   if (!CODE_RE.test(code)) return json({ error: 'BAD_CODE' }, 400);
   if (!SPECIES.includes(body.species)) return json({ error: 'BAD_SPECIES' }, 400);
-  const p = await getPet(env.DB, code);
+  const a = await auth(env, code, body.secret);
+  if (a.error) return json({ error: a.error }, 403);
+  const p = a.p;
   if (!p || p.status !== 'egg') return json({ error: 'NO_EGG', status: p ? p.status : 'none' });
   const now = Date.now();
   hatch(p, body.species, body.name, now);
   await savePet(env.DB, p);
   await log(env.DB, 'adopt', code, p.owner, { species: p.species, name: p.name });
   return json({ ok: true, status: 'alive', owner: p.owner, pet: publicPet(p), now });
+}
+
+async function register(env, body) {
+  const code = normCode(body.code), secret = String(body.secret || '');
+  if (!CODE_RE.test(code) || !SECRET_RE.test(secret)) return json({ error: 'BAD_INPUT' }, 400);
+  const h = await sha(secret), p = await getPet(env.DB, code);
+  if (!p) {
+    await env.DB.prepare("INSERT OR IGNORE INTO pets (code, owner, status, secret) VALUES (?, '', 'open', ?)").bind(code, h).run();
+    const q = await getPet(env.DB, code);
+    return json(q && q.secret === h ? { ok: true } : { error: 'TAKEN' });
+  }
+  if (!p.secret && p.status !== 'open') { await env.DB.prepare('UPDATE pets SET secret = ? WHERE code = ? AND secret IS NULL').bind(h, code).run(); return json({ ok: true, claimed: true }); }
+  return json(safeEq(p.secret, h) ? { ok: true } : { error: 'TAKEN' });
+}
+
+/* "Open on another device": a one-time code, valid 10 minutes, that hands over the secret */
+async function link(env, body) {
+  const code = normCode(body.code), a = await auth(env, code, body.secret);
+  if (a.error || a.none) return json({ error: a.error || 'NO_PET' }, 403);
+  const now = Date.now();
+  await env.DB.prepare('DELETE FROM links WHERE exp < ? OR code = ?').bind(now, code).run();
+  let l = '';
+  for (let i = 0; i < 5 && !l; i++) {
+    const c = randomCode();
+    const r = await env.DB.prepare('INSERT OR IGNORE INTO links VALUES (?, ?, ?, ?)').bind(c, code, String(body.secret), now + 10 * 60e3).run();
+    if (r.meta && r.meta.changes) l = c;
+  }
+  return l ? json({ ok: true, link: l, exp: now + 10 * 60e3 }) : json({ error: 'TRY_AGAIN' }, 500);
+}
+async function join(env, body) {
+  const l = normCode(body.link);
+  if (!CODE_RE.test(l)) return json({ error: 'BAD_LINK' }, 400);
+  const r = await env.DB.prepare('SELECT * FROM links WHERE link = ?').bind(l).first();
+  if (!r || r.exp < Date.now()) return json({ error: 'BAD_LINK' });
+  await env.DB.prepare('DELETE FROM links WHERE link = ?').bind(l).run();
+  return json({ ok: true, code: r.code, secret: r.secret });
 }
 
 async function aquarium(env) {
@@ -216,7 +283,7 @@ async function admin(env, request, url) {
   const db = env.DB, now = Date.now();
   const what = body.do || 'list';
   if (what === 'list') {
-    const r = await db.prepare('SELECT * FROM pets ORDER BY bought DESC LIMIT 300').all();
+    const r = await db.prepare("SELECT * FROM pets WHERE status != 'open' ORDER BY bought DESC LIMIT 300").all();
     const pets = (r.results || []).map(p => { if (p.status === 'alive') simulate(p, now); return { code: p.code, ...publicPet(p) }; });
     const lg = await db.prepare('SELECT * FROM log ORDER BY t DESC LIMIT 80').all();
     return json({ pets, log: lg.results || [], botUrl: url.origin + '/api/redeem?key=' + encodeURIComponent(env.BOT_KEY || '') + '&user=%user%&code=%rawInputUrlEncoded%', now });
@@ -226,7 +293,7 @@ async function admin(env, request, url) {
   if (what === 'give') {                                   // free pet (refund / giveaway)
     const user = cleanUser(body.user);
     if (!CODE_RE.test(code) || !user) return json({ error: 'BAD_INPUT' }, 400);
-    if (p && p.status !== 'dead') return json({ error: 'HAS_PET' });
+    if (p && p.status !== 'dead' && p.status !== 'open') return json({ error: 'HAS_PET' });
     if (p) { Object.assign(p, { owner: user, status: 'egg', bought: now, lives: (p.lives || 0) + 1 }); await savePet(db, p); }
     else await db.prepare("INSERT INTO pets (code, owner, status, bought, lives) VALUES (?, ?, 'egg', ?, 1)").bind(code, user, now).run();
     await log(db, 'admin-give', code, user);
@@ -257,12 +324,14 @@ export default {
       await init(env.DB);
       const path = url.pathname.replace(/\/+$/, '');
       if (path === '/api/redeem') return await redeem(env, url);
-      if (path === '/api/pet') {
-        const code = normCode(url.searchParams.get('code'));
-        if (!CODE_RE.test(code)) return json({ error: 'BAD_CODE' }, 400);
-        const st = await getState(env, code); delete st._p;
-        return json({ ...st, now: Date.now() });
+      if (path === '/api/pet' && request.method === 'POST') {
+        const body = await request.json().catch(() => ({}));
+        const st = await getState(env, normCode(body.code), body.secret); delete st._p;
+        return json({ ...st, now: Date.now() }, st.error ? 403 : 200);
       }
+      if (path === '/api/register' && request.method === 'POST') return await register(env, await request.json().catch(() => ({})));
+      if (path === '/api/link' && request.method === 'POST') return await link(env, await request.json().catch(() => ({})));
+      if (path === '/api/join' && request.method === 'POST') return await join(env, await request.json().catch(() => ({})));
       if (path === '/api/adopt' && request.method === 'POST') return await adopt(env, await request.json().catch(() => ({})));
       if (path === '/api/act' && request.method === 'POST') return await act(env, await request.json().catch(() => ({})));
       if (path === '/api/aquarium') return await aquarium(env);
