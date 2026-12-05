@@ -43,20 +43,19 @@
     },
 
     turtle: {
-      he: 'צב', c1: '#4fd18b', c2: '#1f8f5a',
+      he: 'צב ים', c1: '#a7c96a', c2: '#5d8a3a', lid: '#6fbfa3',
       body:
-        '<g fill="#a6e59a" ' + OUT + '>' +
-        '<path class="pa-fin" d="M70 112 C58 124 50 136 54 142 C64 142 76 130 84 118 Z"/>' +
-        '<path d="M140 112 C150 126 160 134 166 134 C168 124 158 114 148 106 Z"/>' +
-        '<path d="M164 96 C176 96 184 100 186 104 C180 108 170 106 162 104 Z"/>' +
-        '</g>' +
-        '<path d="M58 104 C58 64 84 40 114 40 C146 40 170 64 170 104 Z" fill="url(#G1)" ' + OUT + '/>' +
-        '<path d="M52 104 H176 C176 112 168 116 160 116 H66 C58 116 52 112 52 104 Z" fill="#8fd18a" ' + OUT + '/>' +
-        '<circle cx="44" cy="86" r="26" fill="#a6e59a" ' + OUT + '/>' +
-        '<path d="M66 96 C70 100 72 104 72 108" stroke="#0b1f45" stroke-width="3" fill="none"/>',
-      adult: '<g fill="none" stroke="#14643d" stroke-width="3" stroke-linejoin="round" opacity=".8">' +
-        '<path d="M100 56 L116 48 L132 56 L132 74 L116 82 L100 74 Z"/><path d="M100 74 L84 82 L74 98"/><path d="M132 74 L148 82 L158 98"/><path d="M116 82 V102"/><path d="M100 56 L88 50"/><path d="M132 56 L144 50"/></g>',
-      eyes: [[34, 80, 6.5], [54, 80, 6.5]], mouth: [44, 96, .8], cheeks: [[28, 94], [60, 94]], crown: [44, 58, .85]
+        '<path d="M88 72 C98 56 110 42 128 32 C122 50 110 64 100 76 Z" fill="#6fbfa3" ' + OUT + '/>' +
+        '<path class="pa-tail" d="M156 96 C166 100 178 108 186 118 C174 118 162 112 152 106 Z" fill="#8fd9c0" ' + OUT + '/>' +
+        '<path d="M56 78 C60 84 62 94 58 100 L44 98 L42 80 Z" fill="#8fd9c0" ' + OUT + '/>' +
+        '<ellipse cx="38" cy="86" rx="24" ry="17" fill="#8fd9c0" ' + OUT + '/>' +
+        '<path d="M56 90 C56 64 88 48 124 50 C154 52 176 68 176 88 C176 102 152 110 118 110 C84 110 56 104 56 90 Z" fill="url(#G1)" ' + OUT + '/>' +
+        '<path d="M60 96 C82 108 142 110 172 96" stroke="#f1e3a0" stroke-width="5" fill="none" stroke-linecap="round"/>' +
+        '<path class="pa-fin" d="M74 100 C90 114 112 132 140 144 C128 128 112 112 96 100 Z" fill="#8fd9c0" ' + OUT + '/>',
+      adult: '<g fill="none" stroke="#3f6b27" stroke-width="2.6" stroke-linejoin="round" opacity=".85">' +
+        '<path d="M96 64 L112 58 L128 62 L132 78 L116 86 L100 80 Z"/><path d="M132 78 L150 72 L164 82"/><path d="M100 80 L82 84 L70 92"/><path d="M116 86 L118 104"/><path d="M128 62 L136 54"/><path d="M96 64 L86 58"/></g>' +
+        '<g fill="#4fa385" opacity=".7"><circle cx="30" cy="78" r="2.4"/><circle cx="46" cy="94" r="2"/><circle cx="104" cy="116" r="2.4"/><circle cx="120" cy="128" r="2.2"/></g>',
+      eyes: [[32, 82, 7]], mouth: [23, 94, .8], cheeks: [[42, 94]], crown: [38, 62, .8]
     },
 
     fish: {
