@@ -4,7 +4,6 @@
    ════════════════════════════════ */
 .pt-wrapper { max-width: 760px; }
 body.pets-page { -webkit-user-select: none; user-select: none; }
-body.pt-gaming { overflow: hidden; }
 
 .pt-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .pt-top .nav-back { margin: 0; }
@@ -190,18 +189,19 @@ body.pt-gaming { overflow: hidden; }
 .pt-dead .pt-h2 { justify-content: center; }
 .pt-dead .pt-wait { justify-content: center; }
 
-/* Bubble game */
-.pt-game { position: fixed; inset: 0; z-index: 10040; overflow: hidden; background: radial-gradient(#1b56c4, #04102b); touch-action: none; }
-.pt-game[hidden] { display: none; }
-.pt-game-hud { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font: 800 21px var(--font-body); color: #fff; text-shadow: 0 0 10px #3fd0ff; pointer-events: none; z-index: 2; }
+/* Bubble game — plays inside the tank */
+.pt-game { position: absolute; inset: 0; z-index: 6; overflow: hidden; border-radius: inherit; background: radial-gradient(120% 80% at 50% 0%, rgba(27,86,196,.55), rgba(4,16,43,.75)); touch-action: none; }
+.pt-tank.gaming .pt-pet { opacity: .35; filter: blur(1px); }
+.pt-tank.gaming .pt-say, .pt-tank.gaming .pt-hint, .pt-tank.gaming .pt-dirt { display: none; }
+.pt-game-hud { position: absolute; top: 10px; left: 0; right: 0; text-align: center; font: 800 18px var(--font-body); color: #fff; text-shadow: 0 0 10px #3fd0ff; pointer-events: none; z-index: 2; }
 .pt-gb {
-  position: absolute; bottom: -90px; padding: 0; border-radius: 50%; cursor: pointer;
+  position: absolute; bottom: -60px; padding: 0; border-radius: 50%; cursor: pointer; transform: translateX(-50%);
   border: 2px solid rgba(180,240,255,.85); background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.75), rgba(63,208,255,.15) 60%);
   animation: ptRise linear forwards;
 }
 .pt-gb.gold { border-color: #ffd76b; background: radial-gradient(circle at 30% 30%, #fff6c9, rgba(255,200,60,.4) 60%); }
-@keyframes ptRise { to { transform: translateY(-115vh); } }
-.pt-pop { position: absolute; font-weight: 800; color: #fff; pointer-events: none; animation: ptFly .7s ease-out forwards; }
+@keyframes ptRise { to { bottom: 105%; } }
+.pt-pop { position: absolute; font-weight: 800; color: #fff; pointer-events: none; transform: translate(-50%, -50%); animation: ptFly .7s ease-out forwards; }
 
 /* Community aquarium */
 .pt-aqua-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }

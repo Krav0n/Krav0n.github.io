@@ -386,18 +386,20 @@
     if (pet.asleep) return say(MSG.ASLEEP);
     if (pet.energy < 12) return say(MSG.TIRED);
     if (Date.now() - lastPlay < 45e3) return say(MSG.COOLDOWN);
-    var g = $('ptGame'), hud = $('ptGameHud'), pts = 0, left = 15;
-    g.hidden = false; doc.body.classList.add('pt-gaming');
+    var tank = $('pTank'), g = doc.createElement('div'), hud = doc.createElement('div'), pts = 0, left = 15;
+    g.className = 'pt-game'; hud.className = 'pt-game-hud'; g.appendChild(hud); tank.appendChild(g);
+    tank.classList.add('gaming'); busy = true;
     function upd() { hud.textContent = '🫧 ' + pts + ' נקודות · ' + left + ' שניות'; }
     upd();
     var spawn = setInterval(function () {
-      var b = doc.createElement('button'), gold = Math.random() < .12, s = gold ? 56 : 46 + Math.random() * 30;
+      var b = doc.createElement('button'), gold = Math.random() < .12, s = gold ? 46 : 34 + Math.random() * 22;
       b.type = 'button'; b.className = 'pt-gb' + (gold ? ' gold' : ''); b.setAttribute('aria-label', 'בועה');
       b.style.width = b.style.height = s + 'px'; b.style.left = (5 + Math.random() * 85) + '%';
-      b.style.animationDuration = (2.6 + Math.random() * 2.2) + 's';
+      b.style.animationDuration = (2.2 + Math.random() * 1.8) + 's';
       b.addEventListener('pointerdown', function (ev) {
         ev.preventDefault(); var v = gold ? 5 : 1; pts += v;
-        var p = doc.createElement('div'); p.className = 'pt-pop'; p.textContent = '+' + v; p.style.left = ev.clientX + 'px'; p.style.top = ev.clientY + 'px';
+        var gr = g.getBoundingClientRect(), p = doc.createElement('div'); p.className = 'pt-pop'; p.textContent = '+' + v;
+        p.style.left = (ev.clientX - gr.left) + 'px'; p.style.top = (ev.clientY - gr.top) + 'px';
         g.appendChild(p); setTimeout(function () { p.remove(); }, 700); b.remove(); upd();
       });
       b.addEventListener('animationend', function () { b.remove(); });
@@ -408,8 +410,7 @@
       if (left > 0) return;
       clearInterval(clock); clearInterval(spawn);
       setTimeout(function () {
-        g.hidden = true; doc.body.classList.remove('pt-gaming');
-        g.querySelectorAll('.pt-gb,.pt-pop').forEach(function (x) { x.remove(); });
+        g.remove(); tank.classList.remove('gaming'); busy = false;
         lastPlay = Date.now();
         act('play', { score: pts }).then(function (d) {
           if (d && d.ok) { burst('🎉'); flashMood('love', 1500); say(pts + ' נקודות! קיבלתי +' + Math.min(45, pts * 2) + '% שמחה', 4000); }
