@@ -12,5 +12,10 @@ window.KRAV0N_CONFIG = {
   },
 
   /* Group canvas server (Cloudflare Worker, code kept on the PC). Empty = group canvas shows "not connected yet" */
-  canvasApi: 'https://krav0n-canvas.tr1xergggg.workers.dev'
+  canvasApi: 'https://krav0n-canvas.tr1xergggg.workers.dev',
+
+  /* Pets server (Cloudflare Worker "krav0n-pets", code kept on the PC). Empty = pets page shows "coming soon" */
+  petsApi: '',
+  petPrice: 1200,                 // Kick channel points — only shown on the page; the real price is set in the Kick reward
+  petReward: 'חיית מחמד מהאוקיינוס' // name of the Kick reward
 };
