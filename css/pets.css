@@ -73,9 +73,13 @@ body.pt-gaming { overflow: hidden; }
 .pt-other summary { cursor: pointer; font-weight: 600; color: var(--ink); }
 .pt-tips { line-height: 1.7; padding-inline-start: 20px; margin: 10px 0 0; }
 
-.pt-parade { display: flex; gap: 6px; overflow-x: auto; padding: 6px 2px 12px; margin: 0 0 8px; scrollbar-width: thin; }
-.pt-parade-item { flex: 0 0 84px; text-align: center; font-size: 12px; color: var(--ink-dim); animation: ptBob 3.2s ease-in-out infinite; animation-delay: calc(var(--i) * -.3s); }
+.pt-parade { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; padding: 6px 0 12px; margin: 0 0 8px; }
+.pt-parade-item { flex: 0 0 84px; display: grid; justify-items: center; text-align: center; font-size: 12px; color: var(--ink-dim); animation: ptBob 3.2s ease-in-out infinite; animation-delay: calc(var(--i) * -.3s); }
 .pt-parade-item svg { width: 84px; height: 70px; }
+@media (max-width: 520px) {
+  .pt-parade-item { flex-basis: 25%; max-width: 76px; }
+  .pt-parade-item svg { width: 72px; height: 60px; }
+}
 @keyframes ptBob { 50% { transform: translateY(-6px); } }
 
 /* Choose */
