@@ -10,7 +10,7 @@
    ════════════════════════════════════════════════════════════════════════ */
 
 const H = 3600e3;
-const SPECIES = ['whale', 'octopus', 'turtle', 'fish', 'shark', 'crab', 'dolphin', 'seal', 'jelly', 'urchin', 'seahorse'];
+const SPECIES = ['whale', 'octopus', 'turtle', 'fish', 'shark', 'crab', 'dolphin', 'seal', 'jelly', 'urchin', 'seahorse', 'puffer', 'star', 'penguin', 'otter', 'manta'];
 /* % per hour. Gentle on purpose: visiting once a day keeps a pet happy */
 const RATE = {
   awake:  { hunger: -4,   fun: -4.5, energy: -3, clean: -2.5 },

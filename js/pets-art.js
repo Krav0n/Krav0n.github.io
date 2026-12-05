@@ -180,7 +180,94 @@
     }
   };
 
-  var ORDER = ['whale', 'octopus', 'turtle', 'fish', 'shark', 'crab', 'dolphin', 'seal', 'jelly', 'urchin', 'seahorse'];
+  A.puffer = {
+    he: 'דג נופח', c1: '#ffe066', c2: '#f5a623', lid: '#e0951a',
+    body: (function () {
+      var s = '<g fill="#e0951a" ' + OUT + ' stroke-width="2">';
+      for (var i = 0; i < 16; i++) {
+        var a = i / 16 * Math.PI * 2, c = Math.cos(a), n = Math.sin(a);
+        s += '<path d="M' + (96 + c * 46 - n * 6).toFixed(1) + ' ' + (88 + n * 46 + c * 6).toFixed(1) + ' L' + (96 + c * 60).toFixed(1) + ' ' + (88 + n * 60).toFixed(1) + ' L' + (96 + c * 46 + n * 6).toFixed(1) + ' ' + (88 + n * 46 - c * 6).toFixed(1) + ' Z"/>';
+      }
+      return s + '</g>' +
+        '<path class="pa-tail" d="M146 88 C158 76 170 70 180 70 C176 82 176 94 180 106 C170 106 158 100 146 88 Z" fill="#f5a623" ' + OUT + '/>' +
+        '<circle cx="96" cy="88" r="50" fill="url(#G1)" ' + OUT + '/>' +
+        '<path d="M58 104 C70 128 120 130 136 108 C120 120 76 120 58 104 Z" fill="#fff7d1" opacity=".9"/>' +
+        '<path class="pa-fin" d="M130 96 C142 102 146 114 142 120 C134 116 128 108 126 100 Z" fill="#f5a623" ' + OUT + '/>' +
+        '<ellipse cx="78" cy="56" rx="13" ry="7" fill="#fff" opacity=".4" transform="rotate(-25 78 56)"/>';
+    })(),
+    adult: '<g fill="#b8740f" opacity=".55"><circle cx="104" cy="52" r="4"/><circle cx="122" cy="62" r="3.5"/><circle cx="128" cy="80" r="3"/><circle cx="66" cy="64" r="3"/><circle cx="118" cy="46" r="2.5"/></g>',
+    eyes: [[80, 80, 9], [110, 80, 9]], mouth: [95, 102, .8], cheeks: [[68, 96], [122, 96]], crown: [96, 30, .95]
+  };
+
+  A.star = {
+    he: 'כוכב ים', c1: '#ff9a76', c2: '#e8553b', lid: '#d9482f',
+    body: (function () {
+      var p = '';
+      for (var i = 0; i < 10; i++) {
+        var a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 30 : 66;
+        p += (i ? ' L' : 'M') + (100 + Math.cos(a) * r).toFixed(1) + ' ' + (92 + Math.sin(a) * r).toFixed(1);
+      }
+      return '<path class="pa-star" d="' + p + ' Z" fill="url(#G1)" ' + OUT + ' stroke-width="5" stroke-linejoin="round"/>' +
+        '<path d="' + p + ' Z" fill="none" stroke="url(#G1)" stroke-width="1" opacity="0"/>' +
+        '<ellipse cx="88" cy="70" rx="10" ry="5" fill="#fff" opacity=".35" transform="rotate(-20 88 70)"/>';
+    })(),
+    adult: (function () {
+      var s = '<g fill="#fff3e0" opacity=".85">';
+      for (var i = 0; i < 5; i++) {
+        var a = -Math.PI / 2 + i * Math.PI * 2 / 5;
+        [36, 48].forEach(function (r) { s += '<circle cx="' + (100 + Math.cos(a) * r).toFixed(1) + '" cy="' + (92 + Math.sin(a) * r).toFixed(1) + '" r="3"/>'; });
+      }
+      return s + '</g>';
+    })(),
+    eyes: [[89, 86, 8], [111, 86, 8]], mouth: [100, 104, .8], cheeks: [[78, 100], [122, 100]], crown: [100, 24, .8]
+  };
+
+  A.penguin = {
+    he: 'פינגווין', c1: '#3b4a6e', c2: '#151b2e', lid: '#26304a',
+    body:
+      '<g fill="#ffa62b" ' + OUT + ' stroke-width="2.5"><path d="M78 146 C70 150 70 156 80 156 C88 156 94 152 92 146 Z"/><path d="M122 146 C130 150 130 156 120 156 C112 156 106 152 108 146 Z"/></g>' +
+      '<path class="pa-fin" d="M58 84 C40 96 34 116 40 124 C50 118 58 106 62 96 Z" fill="#26304a" ' + OUT + '/>' +
+      '<path class="pa-fin" d="M142 84 C160 96 166 116 160 124 C150 118 142 106 138 96 Z" fill="#26304a" ' + OUT + '/>' +
+      '<ellipse cx="100" cy="94" rx="46" ry="60" fill="url(#G1)" ' + OUT + '/>' +
+      '<path d="M100 150 C76 150 64 132 64 108 C64 90 72 80 84 76 C90 74 96 78 100 82 C104 78 110 74 116 76 C128 80 136 90 136 108 C136 132 124 150 100 150 Z" fill="#f4f8ff"/>' +
+      '<path d="M66 70 C72 52 88 46 100 54 C112 46 128 52 134 70 C126 76 112 74 100 84 C88 74 74 76 66 70 Z" fill="#f4f8ff"/>' +
+      '<path d="M92 80 L108 80 L100 92 Z" fill="#ffa62b" ' + OUT + ' stroke-width="2.5"/>',
+    adult: '<g fill="#ffcf3f" opacity=".9"><path d="M66 84 C60 92 60 102 64 108 C68 100 72 92 74 86 Z"/><path d="M134 84 C140 92 140 102 136 108 C132 100 128 92 126 86 Z"/></g>' +
+      '<path d="M84 110 L100 118 L116 110 L116 124 L100 116 L84 124 Z" fill="#e8344e" stroke="#0b1f45" stroke-width="2" stroke-linejoin="round"/>',
+    eyes: [[86, 68, 7.5], [114, 68, 7.5]], mouth: [100, 98, .6], cheeks: [[76, 82], [124, 82]], crown: [100, 30, .9]
+  };
+
+  A.otter = {
+    he: 'לוטרת ים', c1: '#b07a4f', c2: '#7a4e2d', lid: '#7a4e2d',
+    body:
+      '<path class="pa-tail" d="M138 132 C156 136 172 130 180 118 C170 140 152 150 134 146 Z" fill="#7a4e2d" ' + OUT + '/>' +
+      '<ellipse cx="100" cy="112" rx="46" ry="42" fill="url(#G1)" ' + OUT + '/>' +
+      '<ellipse cx="100" cy="118" rx="28" ry="26" fill="#d9b38c"/>' +
+      '<circle cx="70" cy="40" r="8" fill="#7a4e2d" ' + OUT + '/><circle cx="130" cy="40" r="8" fill="#7a4e2d" ' + OUT + '/>' +
+      '<circle cx="100" cy="64" r="38" fill="url(#G1)" ' + OUT + '/>' +
+      '<ellipse cx="100" cy="76" rx="22" ry="15" fill="#efd9bf"/>' +
+      '<ellipse cx="100" cy="70" rx="7" ry="5" fill="#2a1a10"/>' +
+      '<g stroke="#2a1a10" stroke-width="1.6" stroke-linecap="round"><path d="M86 76 L68 72"/><path d="M86 80 L68 82"/><path d="M114 76 L132 72"/><path d="M114 80 L132 82"/></g>' +
+      '<g fill="#7a4e2d" ' + OUT + ' stroke-width="2.5"><ellipse cx="86" cy="108" rx="10" ry="8"/><ellipse cx="114" cy="108" rx="10" ry="8"/></g>',
+    adult: '<path d="M100 100 C110 100 116 108 112 116 L88 116 C84 108 90 100 100 100 Z" fill="#ff9fb5" stroke="#0b1f45" stroke-width="2"/>' +
+      '<path d="M94 104 L96 115 M100 102 L100 115 M106 104 L104 115" stroke="#c9677f" stroke-width="1.6"/>' +
+      '<g fill="#efd9bf" opacity=".7"><path d="M72 46 C80 34 92 30 100 32 C92 36 84 42 78 52 Z"/><path d="M128 46 C120 34 108 30 100 32 C108 36 116 42 122 52 Z"/></g>',
+    eyes: [[86, 58, 7], [114, 58, 7]], mouth: [100, 82, .7], cheeks: [[74, 74], [126, 74]], crown: [100, 24, .9]
+  };
+
+  A.manta = {
+    he: 'טורף מנטה', c1: '#9cc2f5', c2: '#4a72b8', lid: '#4a72b8',
+    body:
+      '<path d="M100 116 C102 132 106 146 116 162" stroke="#4a72b8" stroke-width="4" fill="none" stroke-linecap="round"/>' +
+      '<path class="pa-wings" d="M100 50 C122 50 140 62 156 76 C168 86 180 92 192 92 C176 104 154 110 134 112 C122 114 110 118 100 122 C90 118 78 114 66 112 C46 110 24 104 8 92 C20 92 32 86 44 76 C60 62 78 50 100 50 Z" fill="url(#G1)" ' + OUT + '/>' +
+      '<path d="M84 52 C80 44 80 38 84 34 C88 40 90 46 92 50 Z" fill="#4a72b8" ' + OUT + ' stroke-width="2.5"/>' +
+      '<path d="M116 52 C120 44 120 38 116 34 C112 40 110 46 108 50 Z" fill="#4a72b8" ' + OUT + ' stroke-width="2.5"/>' +
+      '<path d="M60 96 C80 104 120 104 140 96" stroke="#e6f0ff" stroke-width="2" fill="none" opacity=".6"/>',
+    adult: '<g fill="#e6f0ff" opacity=".7"><circle cx="64" cy="84" r="4"/><circle cx="136" cy="84" r="4"/><circle cx="48" cy="92" r="2.8"/><circle cx="152" cy="92" r="2.8"/><circle cx="76" cy="72" r="2.6"/><circle cx="124" cy="72" r="2.6"/></g>',
+    eyes: [[86, 70, 7], [114, 70, 7]], mouth: [100, 88, .8], cheeks: [[76, 84], [124, 84]], crown: [100, 28, .85]
+  };
+
+  var ORDER = ['whale', 'octopus', 'turtle', 'fish', 'shark', 'crab', 'dolphin', 'seal', 'jelly', 'urchin', 'seahorse', 'puffer', 'star', 'penguin', 'otter', 'manta'];
   var STAGE = [{ he: 'תינוק', s: .72 }, { he: 'צעיר', s: .86 }, { he: 'בוגר', s: 1 }, { he: 'אגדי', s: 1.06 }];
 
   function eye(x, y, r, mood, sp) {
