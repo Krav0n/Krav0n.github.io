@@ -182,6 +182,20 @@ body.pets-page { -webkit-user-select: none; user-select: none; }
 .pt-grow .pt-bar i { background: linear-gradient(90deg, #ffd76b, #ff9b3d); }
 .pt-meta { color: var(--ink-dim); font-size: 13px; text-align: center; margin: 12px 0 0; }
 
+/* Step-by-step guide */
+.pt-guide { list-style: none; margin: 6px 0 14px; padding: 0; display: grid; gap: 10px; }
+.pt-guide > li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: rgba(2,10,24,.45); border: 1px solid var(--glass-line); line-height: 1.7; color: var(--ink-dim); }
+.pt-guide b { color: var(--ink); }
+.pt-guide small { display: block; color: var(--ink-dim); opacity: .8; font-size: 13px; }
+.pt-num { flex: 0 0 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 800 16px 'Poppins', sans-serif; color: #04102b; background: linear-gradient(180deg, #7fe0ff, #2fa8ff); margin-top: 2px; }
+.pt-kick { margin-top: 10px; width: 230px; max-width: 100%; padding: 10px; border-radius: 12px; background: #191b1f; border: 1px solid #2b2e33; display: grid; gap: 8px; justify-items: center; font-family: var(--font-body); }
+.pt-kick-top { color: #fff; font-weight: 700; font-size: 14px; }
+.pt-kick-card { width: 100%; height: 62px; border-radius: 8px; background: #c4f22a; display: grid; place-items: center; align-content: center; gap: 2px; }
+.pt-kick-card span { font-size: 18px; line-height: 1; }
+.pt-kick-card b { font-size: 12px; color: #fff; background: #2a2a2a; border-radius: 10px; padding: 1px 8px; }
+.pt-kick-in { width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 7px; border: 2px solid #53fc18; background: #0e0f11; color: #fff; font: 700 14px 'Poppins', monospace; letter-spacing: 2px; text-align: left; }
+.pt-kick-btn { background: #53fc18; color: #0b0c0d; font-weight: 800; font-size: 13px; border-radius: 7px; padding: 6px 14px; }
+
 /* Safety note + other-device link */
 .pt-safe { font-size: 14px; }
 .pt-device { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; color: var(--ink-dim); font-size: 14px; }

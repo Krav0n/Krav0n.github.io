@@ -145,15 +145,27 @@
       '<h2 class="pt-h2">🥚 אמצו חיה מהאוקיינוס</h2>' +
       '<p class="pt-help">כל צופה יכול לאמץ חיה אחת. היא שלכם לתמיד, כל עוד מטפלים בה 💙</p>' +
       previewRow() +
-      '<ol class="pt-steps">' +
-      '<li><b>הקוד האישי שלכם:</b> ' + codeChip('ptCode') + '</li>' +
-      '<li>בקיק, בערוץ של <a href="https://kick.com/' + esc(CFG.kickSlug || 'krav0n') + '" target="_blank" rel="noopener">Krav0n</a>, פתחו את חנות הנקודות וקנו את <b>"' + esc(REWARD) + '"</b> (' + PRICE.toLocaleString('he-IL') + ' נקודות).</li>' +
-      '<li>בפרס, כתבו את הקוד שלכם בדיוק כמו שהוא.</li>' +
-      '<li>חזרו לדף הזה. הביצה תופיע כאן לבד תוך כמה שניות, ותוכלו לבחור את החיה.</li>' +
+      '<h3 class="pt-h3">📋 איך מאמצים? 5 צעדים פשוטים</h3>' +
+      '<ol class="pt-guide">' +
+      '<li><span class="pt-num">1</span><div><b>מעתיקים את הקוד האישי שלכם</b><br>לחצו על הקוד כדי להעתיק אותו: ' + codeChip('ptCode') +
+      '<small>הקוד שמור בדפדפן הזה. תשאירו את הדף הזה פתוח.</small></div></li>' +
+      '<li><span class="pt-num">2</span><div><b>נכנסים לערוץ בקיק</b><br>פתחו את <a href="https://kick.com/' + esc(CFG.kickSlug || 'krav0n') + '" target="_blank" rel="noopener">kick.com/' + esc(CFG.kickSlug || 'krav0n') + '</a>. ' +
+      'מתחת לצ\'אט לוחצים על <b>הנקודות של הערוץ</b> (הסמל עם המספר של הנקודות שלכם), ונפתחת חנות הנקודות.' +
+      '<small>הנקודות נצברות לבד כשצופים בלייב.</small></div></li>' +
+      '<li><span class="pt-num">3</span><div><b>בוחרים את הפרס "' + esc(REWARD) + '"</b><br>הוא עולה <b>' + PRICE.toLocaleString('he-IL') + ' נקודות</b>.</div></li>' +
+      '<li><span class="pt-num">4</span><div><b>מדביקים את הקוד ולוחצים Redeem</b><br>בשדה <b>Enter your request</b> מדביקים את הקוד (Ctrl+V, או לחיצה ארוכה ← הדבקה בטלפון), בדיוק כמו שהוא, בלי שום מילה נוספת. ואז לוחצים <b>Redeem</b>.' +
+      '<div class="pt-kick" aria-hidden="true"><div class="pt-kick-top">' + esc(REWARD) + '</div><div class="pt-kick-card"><span>🎁</span><b>' + PRICE.toLocaleString('he-IL') + '</b></div>' +
+      '<div class="pt-kick-in" dir="ltr">' + code + '</div><div class="pt-kick-btn">Redeem</div></div></div></li>' +
+      '<li><span class="pt-num">5</span><div><b>חוזרים לדף הזה</b><br>תוך כמה שניות מופיעה כאן ביצה 🥚. בוחרים חיה, נותנים לה שם, וזהו! היא שלכם.</div></li>' +
       '</ol>' +
       '<p class="pt-wait"><span class="pt-dot"></span> מחכים לקנייה שלכם…</p>' +
       (errMsg ? '<p class="pt-err">' + esc(errMsg) + '</p>' : '') +
-      '<p class="pt-help pt-safe">🔒 הקוד הזה הוא רק לקנייה. גם אם מישהו אחר יראה אותו, הוא לא יוכל לגעת בחיה שלכם.</p>' +
+      '<details class="pt-other"><summary>שאלות נפוצות</summary><ul class="pt-tips">' +
+      '<li><b>קניתי ולא הופיעה ביצה.</b> ודאו שכתבתם בפרס רק את הקוד, בדיוק כמו בדף, ושאתם באותו דפדפן ובאותו מכשיר שבו מופיע הקוד. הקנייה עובדת בזמן שיש לייב. אם עדיין לא עבד, כתבו ל-Krav0n בצ\'אט והוא יסדר.</li>' +
+      '<li><b>אפשר לאמץ יותר מחיה אחת?</b> לא. לכל משתמש בקיק יש חיה אחת. אחרי שהיא מתה אפשר לאמץ חדשה.</li>' +
+      '<li><b>מישהו ראה את הקוד שלי, זה מסוכן?</b> 🔒 לא. הקוד משמש רק לקנייה. החיה מחוברת לדפדפן שלכם, ואף אחד אחר לא יכול לגעת בה.</li>' +
+      '<li><b>החלפתי מחשב או טלפון.</b> במכשיר הישן, בדף של החיה, לוחצים על "📱 פתיחה במכשיר אחר" ומקבלים קוד חד-פעמי. אותו כותבים במכשיר החדש, למטה בדף הזה.</li>' +
+      '</ul></details>' +
       '<details class="pt-other"><summary>כבר יש לכם חיה במכשיר אחר?</summary>' +
       '<p class="pt-help">במכשיר שבו החיה שלכם, לחצו למטה על <b>"📱 פתיחה במכשיר אחר"</b>. תקבלו קוד חד-פעמי לעשר דקות. כתבו אותו כאן:</p>' +
       '<form class="pt-row" id="ptSwitch"><input class="pt-input" id="ptSwitchIn" maxlength="8" placeholder="קוד חד-פעמי" dir="ltr" autocomplete="off" spellcheck="false">' +
@@ -250,6 +262,11 @@
       '  <div class="pt-evo-row pt-evo-row--sm" id="pEvo"></div></div>' +
       '<p class="pt-meta" id="pMeta"></p>' +
       '<details class="pt-other"><summary>איך מטפלים?</summary><ul class="pt-tips">' +
+      '<li><b>🐟 האכלה:</b> כל דג מוסיף 20% שובע. כשהוא שבע לגמרי הוא לא אוכל.</li>' +
+      '<li><b>🫧 משחק:</b> משחק בועות של 15 שניות. לוחצים על כמה שיותר בועות. בועה זהובה שווה 5 נקודות. מעלה את השמחה. בין משחק למשחק צריך לחכות 45 שניות.</li>' +
+      '<li><b>🧽 רחצה:</b> לוחצים, ואז משפשפים עם האצבע או העכבר את הכתמים החומים שעל החיה.</li>' +
+      '<li><b>🌙 שינה:</b> מכניסים אותו לישון כשהאנרגיה נמוכה. בזמן שינה האנרגיה מתמלאת והשאר כמעט לא יורד.</li>' +
+      '<li><b>💙 ליטוף:</b> לוחצים על החיה עצמה.</li>' +
       '<li>מספיק להיכנס פעם-פעמיים ביום: להאכיל, לשחק ולרחוץ.</li>' +
       '<li>כשהאנרגיה נגמרת הוא נרדם לבד, ומתעורר כשהוא נח.</li>' +
       '<li>בכל שעה של טיפול טוב הוא מתקדם לשלב הבא: תינוק ← צעיר (יום) ← בוגר (3 ימים) ← אגדי עם כתר (שבוע).</li>' +
