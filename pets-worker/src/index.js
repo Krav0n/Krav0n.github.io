@@ -16,7 +16,10 @@ const RATE = {
   awake:  { hunger: -4,   fun: -4.5, energy: -3, clean: -2.5 },
   asleep: { hunger: -1.5, fun: -1,   energy: 15, clean: -1 }
 };
-const STAGES = [0, 24, 72, 168];          // care-hours for: baby, young, adult, legendary
+/* care-hours for: start (egg / egg case / polyp / newborn pup), baby, young, teen, adult, veteran, legendary, mythic.
+   24 / 72 / 168 are the old young / adult / legendary marks, so older pets keep the stage name they had. */
+const STAGES = [0, 1, 24, 48, 72, 120, 168, 336];
+const STAGE_HE = ['התחלה', 'תינוק', 'צעיר', 'מתבגר', 'בוגר', 'ותיק', 'אגדי', 'מיתולוגי'];
 const DIE_AFTER = 48 * H;                 // hours with an empty bar (hunger / fun / clean) before it dies
 const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;           // no I, O, 0, 1
 const MAX_SIM = 8 * 24 * H;
@@ -45,6 +48,48 @@ function simulate(p, now) {
 }
 
 function stageOf(p) { let s = 0; STAGES.forEach((h, i) => { if (p.care / H >= h) s = i; }); return s; }
+
+/* ── Natural start + diet ─────────────────────────────────────────────── */
+/* How every species starts life (stage 0). Mammals are born as pups — no egg. */
+const ORIGIN = {
+  fish: 'egg_water', puffer: 'egg_water', seahorse: 'egg_water', octopus: 'egg_water', crab: 'egg_water', urchin: 'egg_water', star: 'egg_water',
+  turtle: 'egg_nest', penguin: 'egg_nest',
+  shark: 'egg_case', manta: 'egg_case',
+  jelly: 'polyp',
+  whale: 'pup', dolphin: 'pup', seal: 'pup', otter: 'pup'
+};
+const originOf = species => ORIGIN[species] || null;
+
+/* What each species eats once it is past the egg / milk stage */
+const DIET = {
+  whale:    { id: 'krill',    label: 'קריל ופלנקטון',    icon: '🦐' },
+  manta:    { id: 'plankton', label: 'פלנקטון',          icon: '🦐' },
+  seahorse: { id: 'copepods', label: 'שטרגליים זעירים',  icon: '🦐' },
+  jelly:    { id: 'plankton', label: 'פלנקטון',          icon: '🦐' },
+  shark:    { id: 'fish',     label: 'דגי ים',           icon: '🐟' },
+  dolphin:  { id: 'herring',  label: 'דגי הרינג',        icon: '🐟' },
+  seal:     { id: 'sardines', label: 'סרדינים',          icon: '🐟' },
+  penguin:  { id: 'krill',    label: 'קריל ודגים קטנים', icon: '🐟' },
+  octopus:  { id: 'crab',     label: 'סרטנים וצדפות',    icon: '🦪' },
+  otter:    { id: 'clam',     label: 'צדפות וקיפודי ים', icon: '🦪' },
+  puffer:   { id: 'shell',    label: 'רכיכות ושרימפס',   icon: '🦪' },
+  turtle:   { id: 'seagrass', label: 'עשב ים ואצות',     icon: '🌿' },
+  urchin:   { id: 'kelp',     label: 'אצות קלפ',         icon: '🌿' },
+  crab:     { id: 'algae',    label: 'אצות וחסרי חוליות', icon: '🪸' },
+  star:     { id: 'mussel',   label: 'צדפות זעירות',     icon: '🦪' },
+  fish:     { id: 'algae',    label: 'אצות ופלנקטון',    icon: '🌿' }
+};
+const OXYGEN = { id: 'oxygen', label: 'זרם חמצן ובועות', icon: '🫧' };
+const MILK = { id: 'milk', label: 'חלב אם', icon: '🍼' };
+
+/* Eggs / egg cases / polyps live on oxygen, pups drink milk up to the baby stage, then the natural food */
+function dietOf(p) {
+  if (!p || !DIET[p.species]) return null;           // paid egg, animal not chosen yet
+  const st = stageOf(p), origin = originOf(p.species);
+  if (st === 0 && origin !== 'pup') return { ...OXYGEN };
+  if (st <= 1 && origin === 'pup') return { ...MILK };
+  return { ...DIET[p.species] };
+}
 
 /* ── HTTP helpers ─────────────────────────────────────────────────────── */
 const CORS = {
@@ -111,10 +156,12 @@ async function savePet(db, p) {
 const log = (db, action, code, owner, info) => db.prepare('INSERT INTO log VALUES (?,?,?,?,?)').bind(Date.now(), action, code || '', owner || '', info ? JSON.stringify(info) : '').run();
 
 function publicPet(p) {
+  const stage = stageOf(p);
   return {
     status: p.status, species: p.species, name: p.name, owner: p.owner, born: p.born, last: p.last, care: p.care,
     hunger: p.hunger, fun: p.fun, energy: p.energy, clean: p.clean, asleep: !!p.asleep, neglect: p.neglect,
-    fed: p.fed, games: p.games, died: p.died, stage: stageOf(p), lives: p.lives || 0
+    fed: p.fed, games: p.games, died: p.died, stage, lives: p.lives || 0,
+    stageName: STAGE_HE[stage], originType: originOf(p.species), diet: dietOf(p)
   };
 }
 
@@ -226,7 +273,7 @@ async function adopt(env, body) {
   const now = Date.now();
   hatch(p, body.species, body.name, now);
   await savePet(env.DB, p);
-  await log(env.DB, 'adopt', code, p.owner, { species: p.species, name: p.name });
+  await log(env.DB, 'adopt', code, p.owner, { species: p.species, name: p.name, origin: originOf(p.species) });
   return json({ ok: true, status: 'alive', owner: p.owner, pet: publicPet(p), now });
 }
 
@@ -269,10 +316,14 @@ async function join(env, body) {
 async function aquarium(env) {
   const r = await env.DB.prepare("SELECT * FROM pets WHERE status = 'alive' ORDER BY care DESC LIMIT 80").all();
   const now = Date.now();
-  const list = (r.results || []).map(p => simulate(p, now)).filter(p => p.status === 'alive').map(p => ({
-    name: p.name, species: p.species, owner: p.owner, stage: stageOf(p), asleep: !!p.asleep,
-    hunger: Math.round(p.hunger), fun: Math.round(p.fun), energy: Math.round(p.energy), clean: Math.round(p.clean), born: p.born
-  }));
+  const list = (r.results || []).map(p => simulate(p, now)).filter(p => p.status === 'alive').map(p => {
+    const stage = stageOf(p);
+    return {
+      name: p.name, species: p.species, owner: p.owner, stage, asleep: !!p.asleep,
+      hunger: Math.round(p.hunger), fun: Math.round(p.fun), energy: Math.round(p.energy), clean: Math.round(p.clean), born: p.born,
+      stageName: STAGE_HE[stage], originType: originOf(p.species), diet: dietOf(p)
+    };
+  });
   return json({ pets: list, now });
 }
 

@@ -15,11 +15,32 @@
   var REWARD = CFG.petReward || 'גדלו את החיה!';
   var ART = window.KPetArt;
 
-  /* Same numbers as the server (worker/src/index.js) */
+  /* Same numbers as the server (pets-worker/src/index.js) */
   var H = 3600e3;
   var RATE = { awake: { hunger: -4, fun: -4.5, energy: -3, clean: -2.5 }, asleep: { hunger: -1.5, fun: -1, energy: 15, clean: -1 } };
-  var STAGES = [0, 24, 72, 168];
+  var STAGES = [0, 1, 24, 48, 72, 120, 168, 336];   // care-hours: start, baby, young, teen, adult, veteran, legendary, mythic
+  var OLD_STAGE = [1, 2, 4, 6];                     // stage numbers from the old 4-stage server → the 8 stages
   var DIE_AFTER = 48 * H;
+  var DIET = {
+    whale:    { id: 'krill',    label: 'קריל ופלנקטון',    icon: '🦐' },
+    manta:    { id: 'plankton', label: 'פלנקטון',          icon: '🦐' },
+    seahorse: { id: 'copepods', label: 'שטרגליים זעירים',  icon: '🦐' },
+    jelly:    { id: 'plankton', label: 'פלנקטון',          icon: '🦐' },
+    shark:    { id: 'fish',     label: 'דגי ים',           icon: '🐟' },
+    dolphin:  { id: 'herring',  label: 'דגי הרינג',        icon: '🐟' },
+    seal:     { id: 'sardines', label: 'סרדינים',          icon: '🐟' },
+    penguin:  { id: 'krill',    label: 'קריל ודגים קטנים', icon: '🐟' },
+    octopus:  { id: 'crab',     label: 'סרטנים וצדפות',    icon: '🦪' },
+    otter:    { id: 'clam',     label: 'צדפות וקיפודי ים', icon: '🦪' },
+    puffer:   { id: 'shell',    label: 'רכיכות ושרימפס',   icon: '🦪' },
+    turtle:   { id: 'seagrass', label: 'עשב ים ואצות',     icon: '🌿' },
+    urchin:   { id: 'kelp',     label: 'אצות קלפ',         icon: '🌿' },
+    crab:     { id: 'algae',    label: 'אצות וחסרי חוליות', icon: '🪸' },
+    star:     { id: 'mussel',   label: 'צדפות זעירות',     icon: '🦪' },
+    fish:     { id: 'algae',    label: 'אצות ופלנקטון',    icon: '🌿' }
+  };
+  var OXYGEN = { id: 'oxygen', label: 'זרם חמצן ובועות', icon: '🫧' };
+  var MILK = { id: 'milk', label: 'חלב אם', icon: '🍼' };
   var ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   var CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
   var KEY = 'krav0n-pet-code', SKEY = 'krav0n-pet-secret';
@@ -83,6 +104,29 @@
     return p;
   }
   function stageOf(p) { var s = 0; STAGES.forEach(function (h, i) { if (p.care / H >= h) s = i; }); return s; }
+  /* A stage number sent by the server. Until the new server is deployed, the old one sends 4 stages and no originType */
+  function serverStage(p) {
+    if (p.originType !== undefined) return Math.max(0, Math.min(7, p.stage | 0));
+    if (p.care != null) return stageOf(p);
+    return OLD_STAGE[p.stage | 0] || 0;
+  }
+  function originOf(p) { return (p && p.originType) || ART.origin(p && p.species); }
+  /* What it eats now. The server sends pet.diet; the pet can grow between syncs, so the same rule runs here too */
+  function dietOf(p, st) {
+    if (!p || !DIET[p.species]) return null;
+    if (st == null) st = stageOf(p);
+    if (p.diet && p.diet.icon && p.stage === st) return p.diet;
+    var o = originOf(p);
+    if (st === 0 && o !== 'pup') return OXYGEN;
+    if (st <= 1 && o === 'pup') return MILK;
+    return DIET[p.species];
+  }
+  /* "🫧 → 🦐": what a species eats from the start to the end */
+  function menuOf(species) {
+    var o = ART.origin(species), d = DIET[species];
+    var first = o === 'pup' ? MILK.icon + ' ' + MILK.label + ' (עד סוף שלב תינוק)' : OXYGEN.icon + ' ' + OXYGEN.label + ' (בשלב ההתחלה)';
+    return first + ' ← ' + d.icon + ' ' + d.label;
+  }
   function moodOf(p) {
     if (p.status === 'dead') return 'dead';
     if (p.asleep) return 'sleep';
@@ -106,16 +150,30 @@
 
   var LINES = {
     happy: ['איזה כיף לי איתך!', 'אני הכי מאושר באוקיינוס', 'בוא נשחק?', 'אתה הכי טוב 💙', 'KRAVON על המים!'],
-    hungry: ['אני רעב…', 'דג? רק דג אחד?', 'הבטן שלי מקרקרת'],
+    hungry: ['אני רעב…', 'הבטן שלי מקרקרת'],
     dirty: ['אני קצת מלוכלך…', 'אפשר אמבטיה?', 'משהו פה מסריח… אולי זה אני'],
     tired: ['אני גמור…', 'מתי ישנים?', 'העיניים נסגרות לי'],
     sad: ['משעמם לי', 'שכחת ממני?', 'אף אחד לא משחק איתי'],
     sick: ['אני לא מרגיש טוב… תטפל בי', 'בבקשה, אל תעזוב אותי', 'אני חלש…']
   };
+  /* still inside the egg / egg case, or still a polyp */
+  var EGG_LINES = {
+    happy: ['בלוב… בלוב…', 'אני גדל פה בפנים!', 'שומעים אותי מבחוץ?', 'עוד קצת ואני יוצא לעולם 🐣'],
+    dirty: ['משהו נדבק אליי מבחוץ…', 'קצת בוץ עליי, אפשר לנקות?'],
+    tired: ['ששש… נח פה בפנים', 'מנמנם לי בשקט'],
+    sad: ['משעמם לחכות לבד…', 'תשחקו איתי מבחוץ?']
+  };
+  function line(m) {
+    var d = dietOf(pet), egg = stageOf(pet) === 0 && originOf(pet) !== 'pup';
+    var L = (egg && EGG_LINES[m]) || LINES[m] || LINES.happy;
+    if (m === 'hungry' && d) L = L.concat(['בא לי ' + d.label + '…', d.icon + ' ' + d.label + '? בבקשה?']);
+    return pick(L);
+  }
   var MSG = {
-    ASLEEP: 'ששש… הוא ישן. תעירו אותו קודם', FULL: 'אני מפוצץ! אין מקום לעוד דג', TIRED: 'אין לי כוח לשחק, אני צריך לישון',
+    ASLEEP: 'ששש… הוא ישן. תעירו אותו קודם', FULL: 'אני מפוצץ! אין לי מקום לעוד', TIRED: 'אין לי כוח לשחק, אני צריך לישון',
     COOLDOWN: 'רגע, אני עוד מתנשף מהמשחק הקודם', NOT_TIRED: 'אני לא עייף בכלל!', WOKE_ANGRY: 'היי! ישנתי!', SLOW_DOWN: 'לאט לאט 🙂'
   };
+  function msgText(k) { var d = dietOf(pet); return k === 'FULL' && d ? MSG.FULL + ' ' + d.label + ' ' + d.icon : MSG[k]; }
 
   /* ── views ─────────────────────────────────────────────────────────── */
   var status = 'loading', pet = null, owner = '', pollT = 0, tickT = 0;
@@ -129,14 +187,55 @@
   }
   function previewRow() {
     return '<div class="pt-parade" aria-hidden="true">' + ART.order.map(function (s, i) {
-      return '<div class="pt-parade-item" style="--i:' + i + '">' + ART.svg(s, 1, 'happy') + '<span>' + ART.info[s].he + '</span></div>';
+      return '<div class="pt-parade-item" style="--i:' + i + '">' + ART.svg(s, 2, 'happy') + '<span>' + ART.info[s].he + '</span></div>';
     }).join('') + '</div>';
   }
   function setView(html, cls) { app.className = 'pt-card ' + (cls || ''); app.innerHTML = html; if (window.krav0nIcons) window.krav0nIcons(app); }
 
+  /* The 8-stage row: scrolls sideways (finger, trackpad, scrollbar, or dragging with the mouse) and fades the side that has more */
+  function evoRow(species, now, cls) {
+    return '<div class="pt-evo-row' + (cls ? ' ' + cls : '') + '" tabindex="0" role="list" aria-label="8 שלבי ההתפתחות">' + ART.stages.map(function (s, i) {
+      var name = i === 0 ? s.he + '<small>' + esc(ART.originHe(species)) + '</small>' : s.he;
+      return '<div role="listitem" class="' + (now == null ? '' : i > now ? 'locked' : i === now ? 'now' : '') + '">' + ART.svg(species, i, 'happy') + '<span>' + name + '</span></div>';
+    }).join(cls ? '' : '<i class="pt-evo-arrow" aria-hidden="true">←</i>') + '</div>';
+  }
+  function wireScroller(row) {
+    if (!row || row.dataset.w) return;
+    row.dataset.w = '1';
+    var rtl = getComputedStyle(row).direction === 'rtl';
+    var edges = function () {
+      var max = row.scrollWidth - row.clientWidth, x = Math.abs(row.scrollLeft), more = max > 2;
+      var before = more && x > 2, after = more && x < max - 2;     // before = towards the start of the row
+      row.classList.toggle('fade-r', rtl ? before : after);
+      row.classList.toggle('fade-l', rtl ? after : before);
+      row.classList.toggle('scrolls', more);
+    };
+    row._edges = edges;
+    row.addEventListener('scroll', edges, { passive: true });
+    var drag = null;
+    row.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || row.scrollWidth <= row.clientWidth + 2) return;
+      drag = { x: e.clientX, left: row.scrollLeft }; row.classList.add('drag');
+      try { row.setPointerCapture(e.pointerId); } catch (er) {}
+    });
+    row.addEventListener('pointermove', function (e) { if (drag) row.scrollLeft = drag.left - (e.clientX - drag.x); });
+    var end = function () { if (drag) { drag = null; row.classList.remove('drag'); } };
+    row.addEventListener('pointerup', end); row.addEventListener('pointercancel', end);
+    edges();
+  }
+  window.addEventListener('resize', function () { doc.querySelectorAll('.pt-evo-row').forEach(function (r) { if (r._edges) r._edges(); }); });
+  /* bring the current stage to the middle of the row, without moving the page */
+  function centerNow(row) {
+    var el = row && row.querySelector('.now');
+    if (!el || row.scrollWidth <= row.clientWidth + 2) { if (row && row._edges) row._edges(); return; }
+    var r = row.getBoundingClientRect(), e = el.getBoundingClientRect();
+    row.scrollLeft += (e.left + e.width / 2) - (r.left + r.width / 2);
+    if (row._edges) row._edges();
+  }
+
   function viewOffline() {
     setView('<h2 class="pt-h2">🐙 חיות המחמד של הקהילה מגיעות בקרוב!</h2>' +
-      '<p class="pt-help">בקרוב תוכלו לקנות כאן חיה מהאוקיינוס בנקודות של הערוץ בקיק, לבחור אותה, לטפל בה ולגדל אותה עד שהיא אגדית.</p>' + previewRow(), 'pt-offline');
+      '<p class="pt-help">בקרוב תוכלו לקנות כאן חיה מהאוקיינוס בנקודות של הערוץ בקיק, לבחור אותה, לטפל בה ולגדל אותה עד שהיא מיתולוגית.</p>' + previewRow(), 'pt-offline');
   }
 
   function viewBuy(errMsg) {
@@ -187,10 +286,12 @@
     stopTick();
     var chosen = '';
     setView(
-      '<h2 class="pt-h2">🥚 הביצה שלך בקעה! איזו חיה תהיה?</h2>' +
-      '<p class="pt-help">תודה על הקנייה' + (owner ? ', <b>' + esc(owner) + '</b>' : '') + '! בחרו חיה ותנו לה שם. <b>אי אפשר להחליף אחרי הבחירה.</b></p>' +
+      '<h2 class="pt-h2">🥚 הביצה שלך מחכה! איזו חיה תהיה?</h2>' +
+      '<p class="pt-help">תודה על הקנייה' + (owner ? ', <b>' + esc(owner) + '</b>' : '') + '! בחרו חיה ותנו לה שם. כל חיה מתחילה את החיים כמו בטבע: ביצה במים, ביצה בקן, נרתיק ביצה, פוליפ או גור, ואוכלת את מה שהיא אוכלת בים. <b>אי אפשר להחליף אחרי הבחירה.</b></p>' +
       '<div class="pt-pick" role="radiogroup" aria-label="בחירת חיה">' + ART.order.map(function (s) {
-        return '<button type="button" class="pt-pick-item" role="radio" aria-checked="false" data-s="' + s + '">' + ART.svg(s, 1, 'happy') + '<span>' + ART.info[s].he + '</span></button>';
+        var d = DIET[s];
+        return '<button type="button" class="pt-pick-item" role="radio" aria-checked="false" data-s="' + s + '" title="' + esc(ART.info[s].he + ' · אוכל: ' + d.label) + '" aria-label="' + esc(ART.info[s].he + ', אוכל ' + d.label) + '">' +
+          ART.svg(s, 2, 'happy') + '<span>' + ART.info[s].he + '</span><small class="pt-pick-diet">' + d.icon + ' ' + esc(d.label) + '</small></button>';
       }).join('') + '</div>' +
       '<div class="pt-evo" id="ptEvo" hidden></div>' +
       '<form class="pt-row" id="ptAdopt">' +
@@ -204,17 +305,19 @@
         var n = $('ptName'); if (!n.value || n.dataset.auto) { n.value = ART.info[chosen].he; n.dataset.auto = '1'; }
         $('ptAdoptBtn').disabled = false; $('ptAdoptBtn').textContent = 'לאמץ את ה' + ART.info[chosen].he;
         var evo = $('ptEvo'); evo.hidden = false;
-        evo.innerHTML = '<b>כך הוא יתפתח:</b><div class="pt-evo-row">' + ART.stages.map(function (st, i) {
-          return '<div>' + ART.svg(chosen, i, 'happy') + '<span>' + st.he + '</span></div>';
-        }).join('<i class="pt-evo-arrow" aria-hidden="true">←</i>') + '</div>';
+        evo.innerHTML = '<b>כך הוא יתפתח:</b><p class="pt-evo-food">🍽️ <b>תפריט לפי גיל:</b> ' + esc(menuOf(chosen)) + '</p>' + evoRow(chosen);
+        wireScroller(evo.querySelector('.pt-evo-row'));
       });
     });
     $('ptName').addEventListener('input', function () { delete this.dataset.auto; });
     $('ptAdopt').addEventListener('submit', function (e) {
       e.preventDefault(); if (!chosen) return;
-      var btn = $('ptAdoptBtn'); btn.disabled = true; btn.textContent = 'בוקע…';
+      var btn = $('ptAdoptBtn'); btn.disabled = true; btn.textContent = 'מאמצים…';
       req('/api/adopt', { code: code, secret: secret, species: chosen, name: $('ptName').value }).then(function (d) {
-        if (d && d.ok) { status = 'alive'; pet = d.pet; owner = d.owner; viewPet(); loadAqua(); say('שלום! אני ' + pet.name + '!', 3500); burst('🫧'); }
+        if (d && d.ok) {
+          status = 'alive'; pet = d.pet; owner = d.owner; viewPet(); loadAqua(); say(hello(), 4200); burst('🫧');
+          if (app.getBoundingClientRect().top < 0) app.scrollIntoView({ block: 'start', behavior: 'smooth' });   // the new pet, not the bottom of the old list
+        }
         else { toast('משהו השתבש, נסו שוב'); load(); }
       }).catch(function () { btn.disabled = false; btn.textContent = 'נסו שוב'; toast('אין חיבור לשרת'); });
     });
@@ -224,19 +327,33 @@
     stopTick();
     var lived = (pet.died || pet.last) - pet.born;
     setView(
-      '<div class="pt-grave">' + ART.svg(pet.species, pet.stage, 'dead') + '</div>' +
+      '<div class="pt-grave">' + ART.svg(pet.species, serverStage(pet), 'dead') + '</div>' +
       '<h2 class="pt-h2">🕯️ ' + esc(pet.name) + ' נפטר</h2>' +
-      '<p class="pt-help">ה' + esc(ART.info[pet.species].he) + ' חי ' + ageText(Math.max(0, lived)) + ', אכל ' + pet.fed + ' דגים ושיחק ' + pet.games + ' משחקים. הוא נשאר בלי טיפול יותר מדי זמן.</p>' +
+      '<p class="pt-help">ה' + esc(ART.info[pet.species].he) + ' חי ' + ageText(Math.max(0, lived)) + ', אכל ' + pet.fed + ' ארוחות ושיחק ' + pet.games + ' משחקים. הוא נשאר בלי טיפול יותר מדי זמן.</p>' +
       '<p class="pt-help">כדי לאמץ חיה חדשה, קנו שוב את <b>"' + esc(REWARD) + '"</b> בחנות הנקודות בקיק וכתבו את אותו הקוד: ' + codeChip('ptCode') + '</p>' +
       '<p class="pt-wait"><span class="pt-dot"></span> מחכים לקנייה…</p>', 'pt-dead');
     wireCopy('ptCode');
   }
 
   /* ── the living pet ────────────────────────────────────────────────── */
-  var lastArt = '', moodOverride = '', moodT = 0, cleanMode = false, busy = false, sayT = 0, lastPetTap = 0;
+  var lastArt = '', moodOverride = '', moodT = 0, cleanMode = false, busy = false, sayT = 0, lastPetTap = 0, lastStage = -1;
+
+  function hello() {
+    var o = originOf(pet);
+    return 'שלום! אני ' + pet.name + '! ' + (o === 'pup' ? 'נולדתי עכשיו, איפה החלב? 🍼' : o === 'polyp' ? 'אני עוד פוליפ קטן על סלע' : o === 'egg_case' ? 'אני עוד בתוך נרתיק הביצה' : 'אני עוד בתוך הביצה 🥚');
+  }
+  /* growing up while you watch */
+  function grewUp(st) {
+    var o = originOf(pet), t;
+    if (st === 1) t = o === 'pup' ? 'גדלתי! עכשיו אני תינוק 💙' : o === 'polyp' ? 'השתחררתי מהפוליפ! 🎉' : o === 'egg_case' ? 'יצאתי מהנרתיק! 🎉' : 'בקעתי! 🐣';
+    else if (st === 6) t = 'קיבלתי כתר! עכשיו אני אגדי 👑';
+    else if (st === 7) t = 'הפכתי למיתולוגי! 🌌';
+    else t = 'גדלתי! עכשיו אני ' + ART.stages[st].he + ' ✨';
+    say(t, 4500); burst(st === 1 && o !== 'pup' && o !== 'polyp' ? '🐣' : '✨');
+  }
 
   function viewPet() {
-    lastArt = ''; cleanMode = false;
+    lastArt = ''; cleanMode = false; lastStage = -1;
     setView(
       '<div class="pt-head">' +
       '  <div class="pt-head-main"><h2 class="pt-name" id="pName"></h2><div class="pt-sub" id="pSub"></div></div>' +
@@ -253,23 +370,24 @@
       '  <div class="pt-hint" id="pHint"></div>' +
       '</div>' +
       '<div class="pt-acts">' +
-      '  <button class="pt-act" type="button" id="aFeed"><span>🐟</span>האכלה</button>' +
-      '  <button class="pt-act" type="button" id="aPlay"><span>🫧</span>משחק</button>' +
+      '  <button class="pt-act" type="button" id="aFeed"><span id="aFeedIco">🐟</span>האכלה</button>' +
+      '  <button class="pt-act" type="button" id="aPlay"><span>🎮</span>משחק</button>' +
       '  <button class="pt-act" type="button" id="aClean"><span>🧽</span>רחצה</button>' +
       '  <button class="pt-act" type="button" id="aSleep"><span>🌙</span>שינה</button>' +
       '</div>' +
       '<div class="pt-grow"><div class="pt-grow-top"><span id="pGrow"></span></div><div class="pt-bar"><i id="pGrowBar"></i></div>' +
-      '  <div class="pt-evo-row pt-evo-row--sm" id="pEvo"></div></div>' +
+      '  <div id="pEvoBox"></div></div>' +
       '<p class="pt-meta" id="pMeta"></p>' +
       '<details class="pt-other"><summary>איך מטפלים?</summary><ul class="pt-tips">' +
-      '<li><b>🐟 האכלה:</b> כל דג מוסיף 20% שובע. כשהוא שבע לגמרי הוא לא אוכל.</li>' +
-      '<li><b>🫧 משחק:</b> משחק בועות של 15 שניות. לוחצים על כמה שיותר בועות. בועה זהובה שווה 5 נקודות. מעלה את השמחה. בין משחק למשחק צריך לחכות 45 שניות.</li>' +
+      '<li><b id="pTipFeed">🐟 האכלה:</b> כל ארוחה מוסיפה 20% שובע. כשהוא שבע לגמרי הוא לא אוכל.</li>' +
+      '<li><b>🍽️ התפריט משתנה עם הגיל:</b> ' + esc(menuOf(pet.species)) + '.</li>' +
+      '<li><b>🎮 משחק:</b> משחק בועות של 15 שניות. לוחצים על כמה שיותר בועות. בועה זהובה שווה 5 נקודות. מעלה את השמחה. בין משחק למשחק צריך לחכות 45 שניות.</li>' +
       '<li><b>🧽 רחצה:</b> לוחצים, ואז משפשפים עם האצבע או העכבר את הכתמים החומים שעל החיה.</li>' +
       '<li><b>🌙 שינה:</b> מכניסים אותו לישון כשהאנרגיה נמוכה. בזמן שינה האנרגיה מתמלאת והשאר כמעט לא יורד.</li>' +
       '<li><b>💙 ליטוף:</b> לוחצים על החיה עצמה.</li>' +
       '<li>מספיק להיכנס פעם-פעמיים ביום: להאכיל, לשחק ולרחוץ.</li>' +
       '<li>כשהאנרגיה נגמרת הוא נרדם לבד, ומתעורר כשהוא נח.</li>' +
-      '<li>בכל שעה של טיפול טוב הוא מתקדם לשלב הבא: תינוק ← צעיר (יום) ← בוגר (3 ימים) ← אגדי עם כתר (שבוע).</li>' +
+      '<li>כל שעה של טיפול טוב מקדמת אותו ב-8 שלבים: התחלה (' + esc(ART.originHe(pet.species)) + ') ← תינוק (שעה) ← צעיר (יום) ← מתבגר (יומיים) ← בוגר (3 ימים) ← ותיק עם הילה (5 ימים) ← אגדי עם כתר (שבוע) ← מיתולוגי עם כתר כפול (שבועיים).</li>' +
       '<li>⚠️ אם השובע, השמחה או הניקיון מגיעים ל-0 הוא חולה. אם לא מטפלים בו תוך 48 שעות, הוא מת, וכדי לאמץ חיה חדשה צריך לקנות שוב את <b>"' + esc(REWARD) + '"</b> בחנות הנקודות בקיק.</li>' +
       '</ul></details>' +
       '<div class="pt-device"><button class="pt-btn pt-btn--ghost pt-btn--sm" type="button" id="pLink">📱 פתיחה במכשיר אחר</button><span id="pLinkOut"></span></div>', 'pt-alive');
@@ -287,12 +405,24 @@
     if (status !== 'alive' || !pet || !$('pPet')) return;
     simulate(pet, now());
     if (pet.status === 'dead') { status = 'dead'; viewDead(); startPoll(); return; }
-    var st = stageOf(pet), m = moodOverride || moodOf(pet), sp = ART.info[pet.species];
-    var key = pet.species + st + m;
-    if (key !== lastArt) { $('pPet').innerHTML = ART.svg(pet.species, st, m); lastArt = key; }
+    var st = stageOf(pet), m = moodOverride || moodOf(pet), sp = ART.info[pet.species], o = originOf(pet);
+    var d = dietOf(pet) || DIET.fish;
+    var key = pet.species + st + m, pp = $('pPet');
+    if (key !== lastArt) { pp.innerHTML = ART.svg(pet.species, st, m); lastArt = key; pp.dataset.st = st; pp.dataset.o = o || ''; }
+    if (lastStage >= 0 && st > lastStage) grewUp(st);
+    lastStage = st;
     $('pName').textContent = pet.name;
-    $('pSub').textContent = sp.he + ' · ' + ART.stages[st].he + ' · בן ' + ageText(now() - pet.born);
-    var L = [['hunger', 'שובע', '🐟'], ['fun', 'שמחה', '😊'], ['energy', 'אנרגיה', '⚡'], ['clean', 'ניקיון', '🧽']];
+    $('pSub').textContent = sp.he + ' · ' + (st === 0 ? ART.stages[0].he + ': ' + ART.originHe(pet.species) : ART.stages[st].he) + ' · בן ' + ageText(now() - pet.born);
+    /* the food follows the age: the feed button shows it */
+    var fb = $('aFeed');
+    if (fb.dataset.d !== d.id) {
+      fb.dataset.d = d.id;
+      $('aFeedIco').textContent = d.icon;
+      fb.title = 'האכלה: ' + d.label;
+      fb.setAttribute('aria-label', 'האכלה: ' + d.label);
+      $('pTipFeed').textContent = d.icon + ' האכלה (' + d.label + '):';
+    }
+    var L = [['hunger', 'שובע', d.icon], ['fun', 'שמחה', '😊'], ['energy', 'אנרגיה', '⚡'], ['clean', 'ניקיון', '🧽']];
     $('pStats').innerHTML = L.map(function (x) {
       var v = pet[x[0]];
       return '<div class="pt-stat"><b>' + x[2] + ' ' + x[1] + '</b><span>' + Math.round(v) + '%</span><div class="pt-bar"><i class="' + (v < 25 ? 'low' : '') + '" style="width:' + v + '%"></i></div></div>';
@@ -307,17 +437,18 @@
     var next = STAGES[st + 1];
     if (next != null) {
       var from = STAGES[st];
-      $('pGrow').innerHTML = 'עוד <b>' + hoursText(next * H - pet.care) + '</b> של טיפול טוב עד שלב <b>' + ART.stages[st + 1].he + '</b>';
+      var goal = st > 0 ? 'שלב <b>' + ART.stages[st + 1].he + '</b>'
+        : o === 'pup' ? 'שלב <b>תינוק</b>' : o === 'polyp' ? 'שהוא <b>ישתחרר מהפוליפ</b>' : o === 'egg_case' ? 'שהוא <b>ייצא מהנרתיק</b>' : 'שהביצה <b>תבקע</b> 🐣';
+      $('pGrow').innerHTML = 'עוד <b>' + hoursText(next * H - pet.care) + '</b> של טיפול טוב עד ' + goal;
       $('pGrowBar').style.width = Math.min(100, (pet.care / H - from) / (next - from) * 100) + '%';
-    } else { $('pGrow').innerHTML = '👑 הגיע לשלב הכי גבוה: <b>אגדי</b>'; $('pGrowBar').style.width = '100%'; }
-    var evo = $('pEvo'), evoKey = pet.species + st;
-    if (evo.dataset.k !== evoKey) {
-      evo.dataset.k = evoKey;
-      evo.innerHTML = ART.stages.map(function (s, i) {
-        return '<div class="' + (i > st ? 'locked' : i === st ? 'now' : '') + '">' + ART.svg(pet.species, i, 'happy') + '<span>' + s.he + '</span></div>';
-      }).join('');
+    } else { $('pGrow').innerHTML = '🌌 הגיע לשלב הכי גבוה: <b>' + ART.stages[st].he + '</b>'; $('pGrowBar').style.width = '100%'; }
+    var box = $('pEvoBox'), evoKey = pet.species + st;
+    if (box.dataset.k !== evoKey) {
+      box.dataset.k = evoKey;
+      box.innerHTML = evoRow(pet.species, st, 'pt-evo-row--sm');
+      var row = box.firstChild; wireScroller(row); centerNow(row);
     }
-    $('pMeta').textContent = 'אכל ' + pet.fed + ' דגים · שיחק ' + pet.games + ' משחקים';
+    $('pMeta').textContent = 'אכל ' + pet.fed + ' ארוחות · שיחק ' + pet.games + ' משחקים';
     renderDirt();
   }
 
@@ -367,7 +498,7 @@
       busy = false; app.classList.remove('busy');
       if (d && d.pet) { pet = d.pet; if (pet.status !== 'alive') { status = pet.status; load(); return d; } }
       if (d && d.error === 'NO_PET') { load(); return d; }
-      if (d && d.msg && MSG[d.msg]) say(MSG[d.msg]);
+      if (d && d.msg && MSG[d.msg]) say(msgText(d.msg));
       render(); return d;
     }).catch(function () { busy = false; app.classList.remove('busy'); toast('אין חיבור לשרת, נסו שוב'); return null; });
   }
@@ -375,14 +506,20 @@
   function feed() {
     cleanMode = false;
     if (pet.asleep) return say(MSG.ASLEEP);
-    if (pet.hunger > 95) return say(MSG.FULL);
+    if (pet.hunger > 95) return say(msgText('FULL'));
+    var food = dietOf(pet) || DIET.fish;               // eggs get bubbles, pups get milk, the rest their own food
     var f = $('pTank'), fish = doc.createElement('div');
-    fish.className = 'pt-fish'; fish.textContent = '🐟'; f.appendChild(fish);
+    fish.className = 'pt-fish'; fish.textContent = food.icon; fish.setAttribute('aria-hidden', 'true'); f.appendChild(fish);
     requestAnimationFrame(function () { fish.classList.add('go'); });
     flashMood('hungry', 900);
     act('feed').then(function (d) {
       setTimeout(function () { fish.remove(); }, 700);
-      if (d && d.ok) { setTimeout(function () { flashMood('eat', 1100); burst('😋'); say(pick(['יאמי!', 'טעים טעים!', 'עוד אחד?', 'הדג הכי טוב שאכלתי'])); }, 600); }
+      if (d && d.ok) {
+        var L = food.id === 'oxygen' ? ['אחח… ' + food.label + '! 🫧', 'נושם לרווחה: ' + food.label]
+          : food.id === 'milk' ? ['גלוגלוג… ' + food.label + ' 🍼', 'אין כמו ' + food.label + '!']
+          : ['יאמי! ' + food.label + ' 😋', 'מממ… ' + food.label + '!', 'אין כמו ' + food.label + '!', 'עוד קצת ' + food.label + '?'];
+        setTimeout(function () { flashMood('eat', 1100); burst('😋'); say(pick(L)); }, 600);
+      }
     });
   }
 
@@ -476,8 +613,9 @@
       if (doc.hidden) return;
       n++;
       if (n % 60 === 0) load(true); else render();
-      if (n % 11 === 0 && !busy && !cleanMode && !moodOverride && pet) {
-        var m = moodOf(pet); if (m !== 'sleep' && Math.random() < .55) say(pick(LINES[m] || LINES.happy));
+      var sb = $('pSay');                                 // random chatter never talks over a message that is still showing
+      if (n % 11 === 0 && !busy && !cleanMode && !moodOverride && pet && sb && !sb.classList.contains('on')) {
+        var m = moodOf(pet); if (m !== 'sleep' && Math.random() < .55) say(line(m));
       }
     }, 1000);
   }
@@ -515,8 +653,10 @@
       $('aquaInfo').textContent = list.length ? list.length + ' חיות חיות עכשיו באקווריום' : 'האקווריום עוד ריק. תהיו הראשונים לאמץ!';
       $('aquaGrid').innerHTML = list.map(function (p) {
         var m = moodOf({ status: 'alive', asleep: p.asleep, neglect: (p.hunger <= 0 || p.fun <= 0 || p.clean <= 0) ? 1 : 0, hunger: p.hunger, fun: p.fun, energy: p.energy, clean: p.clean });
-        return '<div class="pt-aqua-item' + (p.stage === 3 ? ' legend' : '') + '">' + ART.svg(p.species, p.stage, m) +
-          '<b>' + esc(p.name) + '</b><span>' + esc(ART.info[p.species] ? ART.info[p.species].he : '') + ' · ' + ART.stages[p.stage].he + '</span><small>של ' + esc(p.owner) + '</small></div>';
+        var st = serverStage(p), d = dietOf(p, st);
+        return '<div class="pt-aqua-item' + (st === 7 ? ' myth' : st === 6 ? ' legend' : '') + '">' + ART.svg(p.species, st, m) +
+          '<b>' + esc(p.name) + '</b><span>' + esc(ART.info[p.species] ? ART.info[p.species].he : '') + ' · ' + (st === 0 ? esc(ART.originHe(p.species)) : ART.stages[st].he) +
+          (d ? ' · <span class="pt-aqua-diet" title="' + esc('אוכל: ' + d.label) + '">' + d.icon + '</span>' : '') + '</span><small>של ' + esc(p.owner) + '</small></div>';
       }).join('');
     }).catch(function () {});
   }
@@ -550,9 +690,10 @@
         '<h3 class="pt-h3">🎁 חיה במתנה (בלי נקודות)</h3><form class="pt-row" id="admGive"><input class="pt-input" id="admGCode" placeholder="קוד" maxlength="8" dir="ltr"><input class="pt-input" id="admGUser" placeholder="שם בקיק" dir="ltr"><button class="pt-btn pt-btn--sm" type="submit">לתת</button></form>' +
         '<h3 class="pt-h3">🐾 כל החיות (' + d.pets.length + ')</h3><div class="pt-adm-list">' + (d.pets.map(function (p) {
           var stTxt = { alive: 'חי', egg: '🥚 מחכה לבחירה', dead: '🕯️ מת' }[p.status] || p.status;
-          return '<div class="pt-adm-row"><div class="pt-adm-art">' + (p.species ? ART.svg(p.species, p.stage || 0, p.status === 'dead' ? 'dead' : 'happy') : '🥚') + '</div>' +
+          var st = p.species ? serverStage(p) : 0, dt = p.species ? dietOf(p, st) : null;
+          return '<div class="pt-adm-row"><div class="pt-adm-art">' + (p.species ? ART.svg(p.species, st, p.status === 'dead' ? 'dead' : 'happy') : '🥚') + '</div>' +
             '<div class="pt-adm-txt"><b>' + esc(p.name || '—') + '</b> · ' + esc(p.owner) + ' · <span dir="ltr">' + p.code + '</span><br><small>' + stTxt +
-            (p.status === 'alive' ? ' · ' + ART.stages[p.stage].he + ' · 🐟' + Math.round(p.hunger) + ' 😊' + Math.round(p.fun) + ' ⚡' + Math.round(p.energy) + ' 🧽' + Math.round(p.clean) + (p.neglect > 0 ? ' · ⚠️ חולה' : '') : '') + '</small></div>' +
+            (p.status === 'alive' ? ' · ' + ART.stages[st].he + (dt ? ' · ' + dt.icon + ' ' + esc(dt.label) : '') + ' · 🍽️' + Math.round(p.hunger) + ' 😊' + Math.round(p.fun) + ' ⚡' + Math.round(p.energy) + ' 🧽' + Math.round(p.clean) + (p.neglect > 0 ? ' · ⚠️ חולה' : '') : '') + '</small></div>' +
             '<div class="pt-adm-acts">' + (p.status !== 'egg' ? '<button class="pt-btn pt-btn--sm pt-btn--ok" data-do="' + (p.status === 'dead' ? 'revive' : 'fill') + '" data-c="' + p.code + '">' + (p.status === 'dead' ? 'החייאה' : 'מילוי') + '</button>' : '') +
             '<button class="pt-btn pt-btn--sm pt-btn--danger" data-do="delete" data-c="' + p.code + '">מחיקה</button></div></div>';
         }).join('') || '<p class="pt-help">אין עדיין חיות.</p>') + '</div>' +
