@@ -370,6 +370,7 @@
       '  <button class="pt-act" type="button" id="aClean"><span>🧽</span>רחצה</button>' +
       '  <button class="pt-act" type="button" id="aSleep"><span>🌙</span>שינה</button>' +
       '</div>' +
+      '<div class="pt-skins" id="pSkins" hidden></div>' +
       '<div class="pt-grow"><div class="pt-grow-top"><span id="pGrow"></span></div><div class="pt-bar"><i id="pGrowBar"></i></div>' +
       '  <div id="pEvoBox"></div></div>' +
       '<p class="pt-meta" id="pMeta"></p>' +
@@ -401,8 +402,8 @@
     if (pet.status === 'dead') { status = 'dead'; viewDead(); startPoll(); return; }
     var st = stageOf(pet), m = moodOverride || moodOf(pet), sp = ART.info[pet.species], o = originOf(pet);
     var d = dietOf(pet) || DIET.fish;
-    var key = pet.species + st + m, pp = $('pPet');
-    if (key !== lastArt) { pp.innerHTML = ART.svg(pet.species, st, m); lastArt = key; pp.dataset.st = st; pp.dataset.o = o || ''; }
+    var key = pet.species + st + m + (pet.skin || ''), pp = $('pPet');
+    if (key !== lastArt) { pp.innerHTML = ART.svg(pet.species, st, m, { skin: pet.skin }); lastArt = key; pp.dataset.st = st; pp.dataset.o = o || ''; }
     if (lastStage >= 0 && st > lastStage) grewUp(st);
     lastStage = st;
     $('pName').textContent = pet.name;
@@ -442,8 +443,24 @@
       box.innerHTML = evoRow(pet.species, st, 'pt-evo-row--sm');
       var row = box.firstChild; wireScroller(row); centerNow(row);
     }
+    renderSkins();
     $('pMeta').textContent = 'אכל ' + pet.fed + ' ארוחות · שיחק ' + pet.games + ' משחקים';
     renderDirt();
+  }
+
+  /* the skins this pet owns (won on the stream wheel): wear one or take it off */
+  function renderSkins() {
+    var box = $('pSkins'); if (!box) return;
+    var own = (pet.skins || []).filter(function (id) { return ART.skinHe[id]; }), k = own.join(',') + '|' + (pet.skin || '');
+    if (box.dataset.k === k) return;
+    box.dataset.k = k; box.hidden = !own.length;
+    if (!own.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<h3 class="pt-h3">🎨 הסקינים שלי</h3><div class="pt-skin-row" role="group" aria-label="בחירת סקין">' +
+      '<button type="button" class="pt-skin' + (pet.skin ? '' : ' on') + '" data-s="" aria-pressed="' + (pet.skin ? 'false' : 'true') + '">בלי סקין</button>' +
+      own.map(function (id) { return '<button type="button" class="pt-skin pt-skin--' + id + (pet.skin === id ? ' on' : '') + '" data-s="' + id + '" aria-pressed="' + (pet.skin === id ? 'true' : 'false') + '">' + esc(ART.skinHe[id]) + '</button>'; }).join('') + '</div>';
+    box.querySelectorAll('.pt-skin').forEach(function (b) {
+      b.onclick = function () { act('skin', { skin: b.dataset.s }); };
+    });
   }
 
   var linkT = 0;
@@ -648,7 +665,7 @@
       $('aquaGrid').innerHTML = list.map(function (p) {
         var m = moodOf({ status: 'alive', asleep: p.asleep, neglect: (p.hunger <= 0 || p.fun <= 0 || p.clean <= 0) ? 1 : 0, hunger: p.hunger, fun: p.fun, energy: p.energy, clean: p.clean });
         var st = serverStage(p);
-        return '<div class="pt-aqua-item' + (st === 7 ? ' myth' : st === 6 ? ' legend' : '') + '">' + ART.svg(p.species, st, m) +
+        return '<div class="pt-aqua-item' + (st === 7 ? ' myth' : st === 6 ? ' legend' : '') + '">' + ART.svg(p.species, st, m, { skin: p.skin }) +
           '<b>' + esc(p.name) + '</b><span>' + esc(ART.info[p.species] ? ART.info[p.species].he : '') + ' · ' + (st === 0 ? esc(ART.originHe(p.species)) : ART.stages[st].he) + '</span><small>של ' + esc(p.owner) + '</small></div>';
       }).join('');
     }).catch(function () {});
@@ -674,8 +691,13 @@
     adminReq({ do: 'list' }).then(function (d) {
       if (!d || d.error) { adminKey = ''; try { sessionStorage.removeItem('krav0n-pets-admin'); } catch (e) {} toast('מפתח שגוי'); adminView(); return; }
       try { sessionStorage.setItem('krav0n-pets-admin', adminKey); } catch (e) {}
-      var names = { redeem: '🛒 קנייה', 'redeem-badcode': '⚠️ קנייה עם קוד שגוי', 'redeem-unknown': '⚠️ קנייה עם קוד לא קיים', 'redeem-haspet': '⚠️ קנייה כשכבר יש חיה', adopt: '🥚 אימוץ', died: '🕯️ מת', 'admin-give': '🎁 מתנה', 'admin-revive': '💖 החייאה', 'admin-fill': '💯 מילוי', 'admin-delete': '🗑️ מחיקה', 'admin-stage': '📏 שינוי גודל', 'admin-species': '🔁 החלפת חיה', 'admin-god': '👑 מצב אלוהים' };
+      var names = { redeem: '🛒 קנייה', 'redeem-badcode': '⚠️ קנייה עם קוד שגוי', 'redeem-unknown': '⚠️ קנייה עם קוד לא קיים', 'redeem-haspet': '⚠️ קנייה כשכבר יש חיה', adopt: '🥚 אימוץ', died: '🕯️ מת', 'admin-give': '🎁 מתנה', 'admin-revive': '💖 החייאה', 'admin-fill': '💯 מילוי', 'admin-delete': '🗑️ מחיקה', 'admin-stage': '📏 שינוי גודל', 'admin-species': '🔁 החלפת חיה', 'admin-god': '👑 מצב אלוהים', skin: '🎰 סקין מהגלגל', 'skin-nopet': '⚠️ סקין בלי חיה', 'skin-all': '⚠️ סקין: כבר יש הכול', 'admin-skin': '🎨 סקין מהאדמין' };
       box.innerHTML = '<div class="pt-adm-head"><h2 class="pt-h2">🛠️ ניהול חיות</h2><button class="pt-btn pt-btn--ghost pt-btn--sm" type="button" id="admOut">יציאה</button></div>' +
+        '<details class="pt-other"><summary>🎰 פרס סקין עם גלגל מזל</summary>' +
+        '<p class="pt-help">ב-Kick צרו פרס "סקין מזל" ב-1000 נקודות <b>בלי בקשת טקסט</b>. ב-Streamer.bot: פעולה עם טריגר <b>Kick → Channel Reward → Reward Redemption</b> לפרס הזה, ותת-פעולה <b>Core → Network → Fetch URL</b> עם הכתובת הזו, ושמירת התשובה במשתנה <b>skinResult</b>:</p>' +
+        '<span class="pt-url"><code dir="ltr">' + esc(String(d.botUrl).replace('/api/redeem', '/api/skin').replace(/&code=[^&]*$/, '')) + '</code></span>' +
+        '<p class="pt-help">אחרי זה הוסיפו <b>If/Else</b> על <b>skinResult</b>: אם מכיל <b>NO_PET</b> → הודעה "@%user% אין לך חיה באתר, הנקודות יוחזרו" ומחזירים את הנקודות. אם מכיל <b>ALL_OWNED</b> → "@%user% כבר יש לך את כל הסקינים!" ומחזירים נקודות. אם מכיל <b>OK</b> → אין צורך בהודעה: הגלגל יקפוץ לבד על המסך, והסקין נשמר אצל הצופה ומולבש עליו.</p>' +
+        '<p class="pt-help">הגלגל עצמו הוא דף שקוף שמוסיפים ל-OBS כ-Browser Source (רוחב 1920, גובה 1080). הכתובת: <code dir="ltr">' + esc(location.origin + '/wheel-overlay.html') + '</code>. אפשר לראות הדגמה עם <code dir="ltr">?demo=1</code> בסוף הכתובת.</p></details>' +
         '<details class="pt-other" open><summary>הגדרת Streamer.bot</summary>' +
         '<p class="pt-help">ב-Kick צרו פרס <b>"' + esc(REWARD) + '"</b> ב-' + PRICE + ' נקודות, עם <b>בקשת טקסט מהצופה</b>. ב-Streamer.bot צרו פעולה (Action) עם טריגר <b>Kick → Channel Reward → Reward Redemption</b> לפרס הזה, ותת-פעולה <b>Core → Network → Fetch URL</b> עם הכתובת הזו, ושמירת התשובה במשתנה <b>petResult</b>:</p>' +
         '<span class="pt-url"><code id="admBot" dir="ltr">' + esc(d.botUrl) + '</code><button class="pt-btn pt-btn--ghost pt-btn--sm" type="button" id="admBotCopy">העתקה</button></span>' +
@@ -684,7 +706,7 @@
         '<h3 class="pt-h3">🐾 כל החיות (' + d.pets.length + ')</h3><div class="pt-adm-list">' + (d.pets.map(function (p) {
           var stTxt = { alive: 'חי', egg: '🥚 מחכה לבחירה', dead: '🕯️ מת' }[p.status] || p.status;
           var st = p.species ? serverStage(p) : 0;
-          return '<div class="pt-adm-row"><div class="pt-adm-art">' + (p.species ? ART.svg(p.species, st, p.status === 'dead' ? 'dead' : 'happy') : '🥚') + '</div>' +
+          return '<div class="pt-adm-row"><div class="pt-adm-art">' + (p.species ? ART.svg(p.species, st, p.status === 'dead' ? 'dead' : 'happy', { skin: p.skin }) : '🥚') + '</div>' +
             '<div class="pt-adm-txt"><b>' + esc(p.name || '—') + '</b> · ' + esc(p.owner) + ' · <span dir="ltr">' + p.code + '</span><br><small>' + stTxt +
             (p.status === 'alive' ? ' · ' + ART.stages[st].he + ' · 🍽️' + Math.round(p.hunger) + ' 😊' + Math.round(p.fun) + ' ⚡' + Math.round(p.energy) + ' 🧽' + Math.round(p.clean) + (p.neglect > 0 ? ' · ⚠️ חולה' : '') : '') + '</small>' +
             /* admin only: change how grown it is (= its size) and which animal it is */
@@ -694,6 +716,9 @@
               }).join('') + '</select></label>' +
               '<label>🔁 חיה <select data-edit="species" data-c="' + p.code + '" aria-label="' + esc('סוג החיה של ' + (p.name || p.code)) + '">' + ART.order.map(function (s) {
                 return '<option value="' + s + '"' + (s === p.species ? ' selected' : '') + '>' + ART.info[s].he + '</option>';
+              }).join('') + '</select></label>' +
+              '<label>🎨 סקין <select data-edit="skin" data-c="' + p.code + '" aria-label="' + esc('סקין של ' + (p.name || p.code)) + '"><option value="">בלי סקין</option>' + ART.skins.map(function (s) {
+                return '<option value="' + s + '"' + (s === p.skin ? ' selected' : '') + '>' + ART.skinHe[s] + (p.skins && p.skins.indexOf(s) >= 0 && s !== p.skin ? ' (בבעלות)' : '') + '</option>';
               }).join('') + '</select></label></div>' : '') +
             '</div>' +
             '<div class="pt-adm-acts">' + (p.status !== 'egg' ? '<button class="pt-btn pt-btn--sm' + (p.god ? ' pt-btn--ok' : ' pt-btn--ghost') + '" data-god="' + (p.god ? 0 : 1) + '" data-c="' + p.code + '" aria-pressed="' + (p.god ? 'true' : 'false') + '" title="לא צריך לטפל בו, לא מת, תמיד גדל">👑 מצב אלוהים' + (p.god ? ': פעיל' : '') + '</button>' : '') + (p.status !== 'egg' ? '<button class="pt-btn pt-btn--sm pt-btn--ok" data-do="' + (p.status === 'dead' ? 'revive' : 'fill') + '" data-c="' + p.code + '">' + (p.status === 'dead' ? 'החייאה' : 'מילוי') + '</button>' : '') +
@@ -713,7 +738,7 @@
           var k = sel.dataset.edit, v = sel.value, body = { do: k, code: sel.dataset.c };
           body[k] = k === 'stage' ? +v : v; sel.disabled = true;
           adminReq(body).then(function (r) {
-            if (r && r.ok) toast(k === 'stage' ? 'הגודל עודכן: ' + ART.stages[+v].he : 'החיה הוחלפה: ' + ART.info[v].he);
+            if (r && r.ok) toast(k === 'stage' ? 'הגודל עודכן: ' + ART.stages[+v].he : k === 'skin' ? (v ? 'הסקין הוענק ולבוש: ' + ART.skinHe[v] : 'הסקין הוסר מהחיה') : 'החיה הוחלפה: ' + ART.info[v].he);
             else toast(r && r.error === 'BAD_ACTION' ? 'צריך קודם לעדכן את השרת (Worker) ב-Cloudflare' : 'לא הצלחתי: ' + ((r && r.error) || 'שגיאה'));
             adminLoad(); load(true); loadAqua();
           }).catch(function () { sel.disabled = false; toast('אין חיבור לשרת'); });

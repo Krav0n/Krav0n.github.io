@@ -25,7 +25,7 @@ const DIE_AFTER = 48 * H;                 // hours with an empty bar (hunger / f
 const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;           // no I, O, 0, 1
 const MAX_SIM = 8 * 24 * H;
 
-const clamp = v => Math.max(0, Math.min(100, v));
+const clamp = v => Math.max(0, Math.min(100, v)); const SKINS = [['pink', 'ורוד', 16], ['mint', 'מנטה', 16], ['bubbles', 'בועות', 16], ['sparkle', 'ניצוצות', 14], ['shadow', 'צל', 12], ['fire', 'אש', 10], ['gold', 'זהב', 8], ['rainbow', 'קשת', 5], ['galaxy', 'גלקסיה', 3]]; const skinList = p => String(p.skins || '').split(',').filter(x => SKINS.some(s => s[0] === x));
 
 function simulate(p, now) {
   if (p.status !== 'alive') return p;
@@ -123,7 +123,7 @@ async function init(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS links (link TEXT PRIMARY KEY, code TEXT, secret TEXT, exp INTEGER)`)
   ]);
   try { await db.prepare('ALTER TABLE pets ADD COLUMN secret TEXT').run(); } catch (e) { /* already there */ }
-  try { await db.prepare('ALTER TABLE pets ADD COLUMN god INTEGER DEFAULT 0').run(); } catch (e) { /* already there */ }
+  try { await db.prepare('ALTER TABLE pets ADD COLUMN god INTEGER DEFAULT 0').run(); } catch (e) { /* already there */ } try { await db.prepare('ALTER TABLE pets ADD COLUMN skins TEXT').run(); } catch (e) { /* already there */ } try { await db.prepare('ALTER TABLE pets ADD COLUMN skin TEXT').run(); } catch (e) { /* already there */ } await db.prepare('CREATE TABLE IF NOT EXISTS spins (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, user TEXT, species TEXT, name TEXT, skin TEXT)').run();
   ready = true;
 }
 async function sha(t) {
@@ -163,7 +163,7 @@ function publicPet(p) {
   return {
     status: p.status, species: p.species, name: p.name, owner: p.owner, born: p.born, last: p.last, care: p.care,
     hunger: p.hunger, fun: p.fun, energy: p.energy, clean: p.clean, asleep: !!p.asleep, neglect: p.neglect,
-    fed: p.fed, games: p.games, died: p.died, stage, lives: p.lives || 0, god: !!p.god,
+    fed: p.fed, games: p.games, died: p.died, stage, lives: p.lives || 0, god: !!p.god, skins: skinList(p), skin: p.skin || '',
     stageName: STAGE_HE[stage], originType: originOf(p.species), diet: dietOf(p)
   };
 }
@@ -226,7 +226,7 @@ async function act(env, body) {
   if (now - (p.lastAct || 0) < 350) return json({ error: 'SLOW_DOWN', pet: publicPet(p) });
   let msg = '';
   switch (a) {
-    case 'feed':
+    case 'skin': { const id = String(body.skin || ''); if (id && !skinList(p).includes(id)) { msg = 'NOT_OWNED'; break; } p.skin = id; await env.DB.prepare('UPDATE pets SET skin = ? WHERE code = ?').bind(id, p.code).run(); break; } case 'feed':
       if (p.asleep) msg = 'ASLEEP';
       else if (p.hunger > 95) { msg = 'FULL'; p.fun = clamp(p.fun - 3); }
       else { p.hunger = clamp(p.hunger + 20); p.fed++; }
@@ -317,13 +317,13 @@ async function join(env, body) {
   return json({ ok: true, code: r.code, secret: r.secret });
 }
 
-async function aquarium(env) {
+async function skinRedeem(env, url) { if (!safeEq(url.searchParams.get('key'), env.BOT_KEY)) return text('BAD_KEY', 403); const user = cleanUser(url.searchParams.get('user')); if (!user) return text('NO_USER', 400); const now = Date.now(); const r = await env.DB.prepare("SELECT * FROM pets WHERE lower(owner) = lower(?) AND status = 'alive'").bind(user).all(); const p = (r.results || [])[0]; if (p) simulate(p, now); if (!p || p.status !== 'alive') { await log(env.DB, 'skin-nopet', '', user); return text('NO_PET'); } const left = SKINS.filter(s => !skinList(p).includes(s[0])); if (!left.length) { await log(env.DB, 'skin-all', p.code, user); return text('ALL_OWNED'); } let x = Math.random() * left.reduce((a, s) => a + s[2], 0), pick = left[left.length - 1]; for (const s of left) { x -= s[2]; if (x < 0) { pick = s; break; } } await savePet(env.DB, p); await env.DB.prepare('UPDATE pets SET skins = ?, skin = ? WHERE code = ?').bind(skinList(p).concat(pick[0]).join(','), pick[0], p.code).run(); await env.DB.prepare('INSERT INTO spins (t, user, species, name, skin) VALUES (?,?,?,?,?)').bind(now, p.owner || user, p.species, p.name, pick[0]).run(); await log(env.DB, 'skin', p.code, user, { skin: pick[0] }); return text('OK ' + pick[1]); } async function spinsFeed(env, url) { const after = Math.max(0, parseInt(url.searchParams.get('after')) || 0); const r = await env.DB.prepare('SELECT id, t, user, species, name, skin FROM spins WHERE id > ? ORDER BY id LIMIT 20').bind(after).all(); const m = await env.DB.prepare('SELECT MAX(id) AS m FROM spins').first(); return json({ spins: r.results || [], last: (m && m.m) || 0, skins: SKINS.map(s => ({ id: s[0], he: s[1], w: s[2] })) }); } async function aquarium(env) {
   const r = await env.DB.prepare("SELECT * FROM pets WHERE status = 'alive' ORDER BY care DESC LIMIT 80").all();
   const now = Date.now();
   const list = (r.results || []).map(p => simulate(p, now)).filter(p => p.status === 'alive').map(p => {
     const stage = stageOf(p);
     return {
-      name: p.name, species: p.species, owner: p.owner, stage, asleep: !!p.asleep,
+      name: p.name, species: p.species, owner: p.owner, stage, skin: p.skin || '', asleep: !!p.asleep,
       hunger: Math.round(p.hunger), fun: Math.round(p.fun), energy: Math.round(p.energy), clean: Math.round(p.clean), born: p.born,
       stageName: STAGE_HE[stage], originType: originOf(p.species), diet: dietOf(p)
     };
@@ -355,7 +355,7 @@ async function admin(env, request, url) {
     return json({ ok: true });
   }
   if (!p) return json({ error: 'NOT_FOUND' }, 404);
-  if (what === 'god') {                                     // admin only: god mode on/off for any pet (never dies, always full, always grows)
+  if (what === 'skin') { const id = String(body.skin || ''); if (id && !SKINS.some(s => s[0] === id)) return json({ error: 'BAD_SKIN' }, 400); let sk = skinList(p); if (body.take) sk = sk.filter(x => x !== id); else if (id && !sk.includes(id)) sk.push(id); const eq = body.take ? (p.skin === id ? '' : (p.skin || '')) : id; await db.prepare('UPDATE pets SET skins = ?, skin = ? WHERE code = ?').bind(sk.join(','), eq, code).run(); p.skins = sk.join(','); p.skin = eq; await log(db, 'admin-skin', code, p.owner, { skin: id, take: !!body.take }); return json({ ok: true, pet: publicPet(p) }); } if (what === 'god') {                                     // admin only: god mode on/off for any pet (never dies, always full, always grows)
     if (p.status === 'egg') return json({ error: 'IS_EGG' });
     const on = body.on ? 1 : 0;
     simulate(p, now);
@@ -417,7 +417,7 @@ export default {
       if (path === '/api/join' && request.method === 'POST') return await join(env, await request.json().catch(() => ({})));
       if (path === '/api/adopt' && request.method === 'POST') return await adopt(env, await request.json().catch(() => ({})));
       if (path === '/api/act' && request.method === 'POST') return await act(env, await request.json().catch(() => ({})));
-      if (path === '/api/aquarium') return await aquarium(env);
+      if (path === '/api/skin') return await skinRedeem(env, url); if (path === '/api/spins') return await spinsFeed(env, url); if (path === '/api/aquarium') return await aquarium(env);
       if (path === '/api/admin') return await admin(env, request, url);
       if (path === '' || path === '/api/health') return json({ ok: true, service: 'krav0n-pets' });
       return json({ error: 'NOT_FOUND' }, 404);

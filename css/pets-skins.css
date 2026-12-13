@@ -1,0 +1,22 @@
+/* Pet skins: a colour/glow filter on the animal plus little floating bits around it. Used by pets.html and the wheel overlay. */
+.kskin .ks-fx { pointer-events: none; }
+.kskin--pink .ks-body { filter: sepia(1) saturate(2.6) hue-rotate(295deg) brightness(1.08); }
+.kskin--mint .ks-body { filter: sepia(1) saturate(2.2) hue-rotate(120deg) brightness(1.05); }
+.kskin--sparkle .ks-body { filter: drop-shadow(0 0 3px rgba(255, 246, 176, .75)); }
+.kskin--shadow .ks-body { filter: grayscale(1) brightness(.6) contrast(1.3) drop-shadow(0 0 3px rgba(170, 150, 255, .7)); }
+.kskin--gold .ks-body { filter: sepia(1) saturate(3.4) hue-rotate(-14deg) brightness(1.1) drop-shadow(0 0 4px rgba(255, 205, 70, .85)); }
+.kskin--fire .ks-body { filter: drop-shadow(0 0 3px #ff9a2e) drop-shadow(0 0 9px rgba(255, 80, 0, .75)) saturate(1.15); animation: ksGlow 1.4s ease-in-out infinite alternate; }
+.kskin--rainbow .ks-body { filter: saturate(1.35); animation: ksHue 5s linear infinite; }
+.kskin--galaxy .ks-body { filter: sepia(1) saturate(2.6) hue-rotate(215deg) brightness(.9) drop-shadow(0 0 8px rgba(150, 100, 255, .95)); }
+@keyframes ksGlow { to { filter: drop-shadow(0 0 5px #ffc14a) drop-shadow(0 0 14px rgba(255, 100, 0, .9)) saturate(1.25); } }
+@keyframes ksHue { from { filter: hue-rotate(0deg) saturate(1.35); } to { filter: hue-rotate(360deg) saturate(1.35); } }
+.ks-tw { animation: ksTw 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.ks-rise { animation: ksRise 5s ease-in infinite; transform-box: fill-box; transform-origin: center; }
+.ks-flame { animation: ksFlame 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+@keyframes ksTw { 0%, 100% { opacity: .25; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes ksRise { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: .9; } 100% { opacity: 0; transform: translateY(-70px); } }
+@keyframes ksFlame { 0% { opacity: 0; transform: translateY(8px) scale(.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-34px) scale(.3); } }
+@media (prefers-reduced-motion: reduce) {
+  .ks-tw, .ks-rise, .ks-flame { animation: none; opacity: .85; }
+  .kskin--fire .ks-body, .kskin--rainbow .ks-body { animation: none; }
+}
