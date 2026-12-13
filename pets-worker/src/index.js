@@ -351,6 +351,23 @@ async function admin(env, request, url) {
     return json({ ok: true });
   }
   if (!p) return json({ error: 'NOT_FOUND' }, 404);
+  if (what === 'stage' || what === 'species') {             // admin only: how grown it is (0 start … 7 mythic), or which animal it is
+    simulate(p, now);
+    if (p.status !== 'alive') { await savePet(db, p); return json({ error: 'NOT_ALIVE', status: p.status }); }
+    let info;
+    if (what === 'stage') {
+      const st = Math.floor(Number(body.stage));
+      if (!(st >= 0 && st < STAGES.length)) return json({ error: 'BAD_STAGE' }, 400);
+      p.care = STAGES[st] * H;                              // it keeps growing from here as usual
+      info = { stage: st, name: STAGE_HE[st] };
+    } else {
+      if (!SPECIES.includes(body.species)) return json({ error: 'BAD_SPECIES' }, 400);
+      info = { from: p.species, to: body.species };
+      p.species = body.species;
+    }
+    await savePet(db, p); await log(db, 'admin-' + what, code, p.owner, info);
+    return json({ ok: true, pet: publicPet(p) });
+  }
   if (what === 'revive' || what === 'fill') {
     if (p.status === 'egg') return json({ error: 'IS_EGG' });
     simulate(p, now);

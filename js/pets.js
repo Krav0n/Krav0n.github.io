@@ -671,7 +671,7 @@
     adminReq({ do: 'list' }).then(function (d) {
       if (!d || d.error) { adminKey = ''; try { sessionStorage.removeItem('krav0n-pets-admin'); } catch (e) {} toast('מפתח שגוי'); adminView(); return; }
       try { sessionStorage.setItem('krav0n-pets-admin', adminKey); } catch (e) {}
-      var names = { redeem: '🛒 קנייה', 'redeem-badcode': '⚠️ קנייה עם קוד שגוי', 'redeem-unknown': '⚠️ קנייה עם קוד לא קיים', 'redeem-haspet': '⚠️ קנייה כשכבר יש חיה', adopt: '🥚 אימוץ', died: '🕯️ מת', 'admin-give': '🎁 מתנה', 'admin-revive': '💖 החייאה', 'admin-fill': '💯 מילוי', 'admin-delete': '🗑️ מחיקה' };
+      var names = { redeem: '🛒 קנייה', 'redeem-badcode': '⚠️ קנייה עם קוד שגוי', 'redeem-unknown': '⚠️ קנייה עם קוד לא קיים', 'redeem-haspet': '⚠️ קנייה כשכבר יש חיה', adopt: '🥚 אימוץ', died: '🕯️ מת', 'admin-give': '🎁 מתנה', 'admin-revive': '💖 החייאה', 'admin-fill': '💯 מילוי', 'admin-delete': '🗑️ מחיקה', 'admin-stage': '📏 שינוי גודל', 'admin-species': '🔁 החלפת חיה' };
       box.innerHTML = '<div class="pt-adm-head"><h2 class="pt-h2">🛠️ ניהול חיות</h2><button class="pt-btn pt-btn--ghost pt-btn--sm" type="button" id="admOut">יציאה</button></div>' +
         '<details class="pt-other" open><summary>הגדרת Streamer.bot</summary>' +
         '<p class="pt-help">ב-Kick צרו פרס <b>"' + esc(REWARD) + '"</b> ב-' + PRICE + ' נקודות, עם <b>בקשת טקסט מהצופה</b>. ב-Streamer.bot צרו פעולה (Action) עם טריגר <b>Kick → Channel Reward → Reward Redemption</b> לפרס הזה, ותת-פעולה <b>Core → Network → Fetch URL</b> עם הכתובת הזו, ושמירת התשובה במשתנה <b>petResult</b>:</p>' +
@@ -680,10 +680,19 @@
         '<h3 class="pt-h3">🎁 חיה במתנה (בלי נקודות)</h3><form class="pt-row" id="admGive"><input class="pt-input" id="admGCode" placeholder="קוד" maxlength="8" dir="ltr"><input class="pt-input" id="admGUser" placeholder="שם בקיק" dir="ltr"><button class="pt-btn pt-btn--sm" type="submit">לתת</button></form>' +
         '<h3 class="pt-h3">🐾 כל החיות (' + d.pets.length + ')</h3><div class="pt-adm-list">' + (d.pets.map(function (p) {
           var stTxt = { alive: 'חי', egg: '🥚 מחכה לבחירה', dead: '🕯️ מת' }[p.status] || p.status;
-          var st = p.species ? serverStage(p) : 0, dt = p.species ? dietOf(p, st) : null;
+          var st = p.species ? serverStage(p) : 0;
           return '<div class="pt-adm-row"><div class="pt-adm-art">' + (p.species ? ART.svg(p.species, st, p.status === 'dead' ? 'dead' : 'happy') : '🥚') + '</div>' +
             '<div class="pt-adm-txt"><b>' + esc(p.name || '—') + '</b> · ' + esc(p.owner) + ' · <span dir="ltr">' + p.code + '</span><br><small>' + stTxt +
-            (p.status === 'alive' ? ' · ' + ART.stages[st].he + (dt ? ' · ' + dt.icon + ' ' + esc(dt.label) : '') + ' · 🍽️' + Math.round(p.hunger) + ' 😊' + Math.round(p.fun) + ' ⚡' + Math.round(p.energy) + ' 🧽' + Math.round(p.clean) + (p.neglect > 0 ? ' · ⚠️ חולה' : '') : '') + '</small></div>' +
+            (p.status === 'alive' ? ' · ' + ART.stages[st].he + ' · 🍽️' + Math.round(p.hunger) + ' 😊' + Math.round(p.fun) + ' ⚡' + Math.round(p.energy) + ' 🧽' + Math.round(p.clean) + (p.neglect > 0 ? ' · ⚠️ חולה' : '') : '') + '</small>' +
+            /* admin only: change how grown it is (= its size) and which animal it is */
+            (p.status === 'alive' ? '<div class="pt-adm-edit">' +
+              '<label>📏 גודל <select data-edit="stage" data-c="' + p.code + '" aria-label="' + esc('הגודל של ' + (p.name || p.code)) + '">' + ART.stages.map(function (s, i) {
+                return '<option value="' + i + '"' + (i === st ? ' selected' : '') + '>' + i + ' · ' + s.he + '</option>';
+              }).join('') + '</select></label>' +
+              '<label>🔁 חיה <select data-edit="species" data-c="' + p.code + '" aria-label="' + esc('סוג החיה של ' + (p.name || p.code)) + '">' + ART.order.map(function (s) {
+                return '<option value="' + s + '"' + (s === p.species ? ' selected' : '') + '>' + ART.info[s].he + '</option>';
+              }).join('') + '</select></label></div>' : '') +
+            '</div>' +
             '<div class="pt-adm-acts">' + (p.status !== 'egg' ? '<button class="pt-btn pt-btn--sm pt-btn--ok" data-do="' + (p.status === 'dead' ? 'revive' : 'fill') + '" data-c="' + p.code + '">' + (p.status === 'dead' ? 'החייאה' : 'מילוי') + '</button>' : '') +
             '<button class="pt-btn pt-btn--sm pt-btn--danger" data-do="delete" data-c="' + p.code + '">מחיקה</button></div></div>';
         }).join('') || '<p class="pt-help">אין עדיין חיות.</p>') + '</div>' +
@@ -696,6 +705,17 @@
         e.preventDefault();
         adminReq({ do: 'give', code: $('admGCode').value, user: $('admGUser').value }).then(function (r) { toast(r && r.ok ? 'החיה ניתנה 🎁' : 'לא הצלחתי: ' + (r && r.error)); adminLoad(); if (r && r.ok) load(true); });
       };
+      box.querySelectorAll('[data-edit]').forEach(function (sel) {
+        sel.onchange = function () {
+          var k = sel.dataset.edit, v = sel.value, body = { do: k, code: sel.dataset.c };
+          body[k] = k === 'stage' ? +v : v; sel.disabled = true;
+          adminReq(body).then(function (r) {
+            if (r && r.ok) toast(k === 'stage' ? 'הגודל עודכן: ' + ART.stages[+v].he : 'החיה הוחלפה: ' + ART.info[v].he);
+            else toast(r && r.error === 'BAD_ACTION' ? 'צריך קודם לעדכן את השרת (Worker) ב-Cloudflare' : 'לא הצלחתי: ' + ((r && r.error) || 'שגיאה'));
+            adminLoad(); load(true); loadAqua();
+          }).catch(function () { sel.disabled = false; toast('אין חיבור לשרת'); });
+        };
+      });
       box.querySelectorAll('[data-do]').forEach(function (b) {
         b.onclick = function () {
           if (b.dataset.do === 'delete' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'בטוח? לחץ שוב'; return; }
