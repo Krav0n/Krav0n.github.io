@@ -121,12 +121,6 @@
     if (st <= 1 && o === 'pup') return MILK;
     return DIET[p.species];
   }
-  /* "🫧 → 🦐": what a species eats from the start to the end */
-  function menuOf(species) {
-    var o = ART.origin(species), d = DIET[species];
-    var first = o === 'pup' ? MILK.icon + ' ' + MILK.label + ' (עד סוף שלב תינוק)' : OXYGEN.icon + ' ' + OXYGEN.label + ' (בשלב ההתחלה)';
-    return first + ' ← ' + d.icon + ' ' + d.label;
-  }
   function moodOf(p) {
     if (p.status === 'dead') return 'dead';
     if (p.asleep) return 'sleep';
@@ -289,9 +283,7 @@
       '<h2 class="pt-h2">🥚 הביצה שלך מחכה! איזו חיה תהיה?</h2>' +
       '<p class="pt-help">תודה על הקנייה' + (owner ? ', <b>' + esc(owner) + '</b>' : '') + '! בחרו חיה ותנו לה שם. כל חיה מתחילה את החיים כמו בטבע: ביצה במים, ביצה בקן, נרתיק ביצה, פוליפ או גור, ואוכלת את מה שהיא אוכלת בים. <b>אי אפשר להחליף אחרי הבחירה.</b></p>' +
       '<div class="pt-pick" role="radiogroup" aria-label="בחירת חיה">' + ART.order.map(function (s) {
-        var d = DIET[s];
-        return '<button type="button" class="pt-pick-item" role="radio" aria-checked="false" data-s="' + s + '" title="' + esc(ART.info[s].he + ' · אוכל: ' + d.label) + '" aria-label="' + esc(ART.info[s].he + ', אוכל ' + d.label) + '">' +
-          ART.svg(s, 2, 'happy') + '<span>' + ART.info[s].he + '</span></button>';
+        return '<button type="button" class="pt-pick-item" role="radio" aria-checked="false" data-s="' + s + '">' + ART.svg(s, 2, 'happy') + '<span>' + ART.info[s].he + '</span></button>';
       }).join('') + '</div>' +
       '<div class="pt-evo" id="ptEvo" hidden></div>' +
       '<form class="pt-row" id="ptAdopt">' +
@@ -305,7 +297,7 @@
         var n = $('ptName'); if (!n.value || n.dataset.auto) { n.value = ART.info[chosen].he; n.dataset.auto = '1'; }
         $('ptAdoptBtn').disabled = false; $('ptAdoptBtn').textContent = 'לאמץ את ה' + ART.info[chosen].he;
         var evo = $('ptEvo'); evo.hidden = false;
-        evo.innerHTML = '<b>כך הוא יתפתח:</b><p class="pt-evo-food">🍽️ <b>תפריט לפי גיל:</b> ' + esc(menuOf(chosen)) + '</p>' + evoRow(chosen);
+        evo.innerHTML = '<b>כך הוא יתפתח:</b>' + evoRow(chosen);
         wireScroller(evo.querySelector('.pt-evo-row'));
       });
     });
@@ -380,7 +372,6 @@
       '<p class="pt-meta" id="pMeta"></p>' +
       '<details class="pt-other"><summary>איך מטפלים?</summary><ul class="pt-tips">' +
       '<li><b id="pTipFeed">🐟 האכלה:</b> כל ארוחה מוסיפה 20% שובע. כשהוא שבע לגמרי הוא לא אוכל.</li>' +
-      '<li><b>🍽️ התפריט משתנה עם הגיל:</b> ' + esc(menuOf(pet.species)) + '.</li>' +
       '<li><b>🎮 משחק:</b> משחק בועות של 15 שניות. לוחצים על כמה שיותר בועות. בועה זהובה שווה 5 נקודות. מעלה את השמחה. בין משחק למשחק צריך לחכות 45 שניות.</li>' +
       '<li><b>🧽 רחצה:</b> לוחצים, ואז משפשפים עם האצבע או העכבר את הכתמים החומים שעל החיה.</li>' +
       '<li><b>🌙 שינה:</b> מכניסים אותו לישון כשהאנרגיה נמוכה. בזמן שינה האנרגיה מתמלאת והשאר כמעט לא יורד.</li>' +
@@ -420,7 +411,7 @@
       $('aFeedIco').textContent = d.icon;
       fb.title = 'האכלה: ' + d.label;
       fb.setAttribute('aria-label', 'האכלה: ' + d.label);
-      $('pTipFeed').textContent = d.icon + ' האכלה (' + d.label + '):';
+      $('pTipFeed').textContent = d.icon + ' האכלה:';
     }
     var L = [['hunger', 'שובע', d.icon], ['fun', 'שמחה', '😊'], ['energy', 'אנרגיה', '⚡'], ['clean', 'ניקיון', '🧽']];
     $('pStats').innerHTML = L.map(function (x) {
@@ -653,10 +644,9 @@
       $('aquaInfo').textContent = list.length ? list.length + ' חיות חיות עכשיו באקווריום' : 'האקווריום עוד ריק. תהיו הראשונים לאמץ!';
       $('aquaGrid').innerHTML = list.map(function (p) {
         var m = moodOf({ status: 'alive', asleep: p.asleep, neglect: (p.hunger <= 0 || p.fun <= 0 || p.clean <= 0) ? 1 : 0, hunger: p.hunger, fun: p.fun, energy: p.energy, clean: p.clean });
-        var st = serverStage(p), d = dietOf(p, st);
+        var st = serverStage(p);
         return '<div class="pt-aqua-item' + (st === 7 ? ' myth' : st === 6 ? ' legend' : '') + '">' + ART.svg(p.species, st, m) +
-          '<b>' + esc(p.name) + '</b><span>' + esc(ART.info[p.species] ? ART.info[p.species].he : '') + ' · ' + (st === 0 ? esc(ART.originHe(p.species)) : ART.stages[st].he) +
-          (d ? ' · <span class="pt-aqua-diet" title="' + esc('אוכל: ' + d.label) + '">' + d.icon + '</span>' : '') + '</span><small>של ' + esc(p.owner) + '</small></div>';
+          '<b>' + esc(p.name) + '</b><span>' + esc(ART.info[p.species] ? ART.info[p.species].he : '') + ' · ' + (st === 0 ? esc(ART.originHe(p.species)) : ART.stages[st].he) + '</span><small>של ' + esc(p.owner) + '</small></div>';
       }).join('');
     }).catch(function () {});
   }

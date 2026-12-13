@@ -8,7 +8,7 @@
           1 baby (big head + eyes, short fins, soft colours) · 2 young (base colours)
           3 teen (longer body, some markings) · 4 adult (full markings)
           5 veteran (light-blue halo + bubble trail) · 6 legendary (crown + gold glow)
-          7 mythic (double crown + mythic halo)
+          7 mythic (grand crown with two rows of points + mythic halo)
    mood:  happy · hungry · dirty · tired · sad · sick · sleep · eat · love · dead
    ════════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -345,9 +345,9 @@
     { s: .92, len: 1, fin: 1, eye: 1, soft: 0, pat: 1, cy: 88 },                         // 4 adult: all markings
     { s: .93, len: 1, fin: 1, eye: 1, soft: 0, pat: 1, cy: 88 },                         // 5 veteran: + light-blue halo + bubble trail
     { s: .92, len: 1, fin: 1, eye: 1, soft: 0, pat: 1, cy: 94 },                         // 6 legendary: + crown + gold glow
-    { s: .88, len: 1, fin: 1, eye: 1, soft: 0, pat: 1, cy: 100 }                         // 7 mythic: + double crown + mythic halo
+    { s: .92, len: 1, fin: 1, eye: 1, soft: 0, pat: 1, cy: 94 }                          // 7 mythic: + grand two-row crown + mythic halo
   ];
-  var PUP = { s: .6, len: .8, fin: .45, eye: 1.5, soft: 0, pat: 0, cx: 86, cy: 110, cheeks: true };
+  var PUP = { s: .58, len: .8, fin: .45, eye: 1.5, soft: 0, pat: 0, cy: 98, cheeks: true };
 
   /* ── face ──────────────────────────────────────────────────────────── */
   function eye(x, y, r, mood, sp) {
@@ -393,10 +393,16 @@
     return '<g transform="translate(' + f(x) + ' ' + f(y) + ') scale(' + f3(k) + ')"><path d="' + CROWN + '" fill="url(#' + id + 'G)" stroke="#8a5a00" stroke-width="2.5" stroke-linejoin="round"/>' +
       '<circle cx="0" cy="-2" r="4" fill="' + gems[0] + '"/><circle cx="-15" cy="3" r="2.6" fill="' + gems[1] + '"/><circle cx="15" cy="3" r="2.6" fill="' + gems[1] + '"/></g>';
   }
-  /* mythic: a second, smaller crown stands on top of the first */
-  function crown2(x, y, k, id) {
-    return crown(x, y, k * 1.04, id) + crown(x, y - 21 * k, k * .7, id, ['#c56bff', '#7dffcf']) +
-      '<path d="M' + f(x) + ' ' + f(y - 39 * k) + ' l' + f(2.4 * k) + ' ' + f(5 * k) + ' ' + f(5 * k) + ' ' + f(2.4 * k) + ' ' + f(-5 * k) + ' ' + f(2.4 * k) + ' ' + f(-2.4 * k) + ' ' + f(5 * k) + ' ' + f(-2.4 * k) + ' ' + f(-5 * k) + ' ' + f(-5 * k) + ' ' + f(-2.4 * k) + ' ' + f(5 * k) + ' ' + f(-2.4 * k) + 'z" fill="#fff6c2"/>';
+  /* mythic: one grand crown with two rows of points — violet points rise behind the gold ones, one jewelled band */
+  var CROWN_BACK = 'M-26 8 L-22 -20 L-12 -8 L-6 -27 L0 -12 L6 -27 L12 -8 L22 -20 L26 8 Z';
+  function crownMythic(x, y, k, id) {
+    return '<g transform="translate(' + f(x) + ' ' + f(y) + ') scale(' + f3(k * 1.08) + ')">' +
+      '<path d="' + CROWN_BACK + '" fill="url(#' + id + 'V)" stroke="#5b2a9e" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<g fill="#fff6c2"><circle cx="-22" cy="-20" r="2.2"/><circle cx="-6" cy="-27" r="2.4"/><circle cx="6" cy="-27" r="2.4"/><circle cx="22" cy="-20" r="2.2"/></g>' +
+      '<path d="' + CROWN + '" fill="url(#' + id + 'G)" stroke="#8a5a00" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<rect x="-25" y="3" width="50" height="7" rx="2.5" fill="#ffcf4d" stroke="#8a5a00" stroke-width="2"/>' +
+      '<circle cx="0" cy="-6" r="4.2" fill="#c56bff" stroke="#5b2a9e" stroke-width="1.2"/>' +
+      '<circle cx="-15" cy="6.5" r="2.3" fill="#3fd0ff"/><circle cx="0" cy="6.5" r="2.5" fill="#ff5c8a"/><circle cx="15" cy="6.5" r="2.3" fill="#3fd0ff"/></g>';
   }
   function star4(x, y, r) { return '<path d="M' + f(x) + ' ' + f(y - r) + ' L' + f(x + r * .28) + ' ' + f(y - r * .28) + ' L' + f(x + r) + ' ' + f(y) + ' L' + f(x + r * .28) + ' ' + f(y + r * .28) + ' L' + f(x) + ' ' + f(y + r) + ' L' + f(x - r * .28) + ' ' + f(y + r * .28) + ' L' + f(x - r) + ' ' + f(y) + ' L' + f(x - r * .28) + ' ' + f(y - r * .28) + ' Z"/>'; }
 
@@ -450,7 +456,7 @@
     if (g.cheeks || mood === 'happy' || mood === 'love' || mood === 'eat') sp.cheeks.forEach(function (c) { var p = P(c[0], c[1]); out += cheek(p[0], p[1]); });
     var m = P(sp.mouth[0], sp.mouth[1]); out += mouth(m[0], m[1], sp.mouth[2], mood);
     if (mood === 'dirty') out += smudges(E[0][0] + 34, E[0][1] + 26);
-    if (opt.crown) { var c = P(sp.crown[0], sp.crown[1]); out += (opt.crown === 2 ? crown2 : crown)(c[0], c[1], sp.crown[2], id); }
+    if (opt.crown) { var c = P(sp.crown[0], sp.crown[1]); out += (opt.crown === 2 ? crownMythic : crown)(c[0], c[1], sp.crown[2], id); }
     out += '</g>';
     return out;
   }
@@ -567,17 +573,8 @@
       '<circle cx="154.5" cy="39" r="1.7" fill="' + INK + '"/><circle cx="161.5" cy="39" r="1.7" fill="' + INK + '"/></g>';
   }
 
-  /* a newborn sea mammal next to its mother — no egg */
-  function pup(sp, mood, id) {
-    var mom = bodyOf(sp, { fin: 1, len: 1, s: 1 })
-      .replace(/url\(#G1\)/g, '#MOM')
-      .replace(/fill="(?!none)[^"]*"/g, 'fill="#MOM"')
-      .replace(/stroke="[^"]*"/g, 'stroke="none"')
-      .replace(/#MOM/g, mix(sp.c1, '#ffffff', .3));
-    return '<circle cx="86" cy="106" r="56" fill="url(#' + id + 'w)"/>' +
-      '<g opacity=".3" transform="translate(116 72) scale(.86) translate(-100 -84)">' + mom + '</g>' +
-      animal(sp, PUP, mood, id, { soft: .3, marks: sp.pup.marks });
-  }
+  /* a newborn sea mammal — no egg: tiny, round, with its newborn coat / folds */
+  function pup(sp, mood, id) { return animal(sp, PUP, mood, id, { soft: .3, marks: sp.pup.marks }); }
 
   /* ── the SVG ───────────────────────────────────────────────────────── */
   var uid = 0;
@@ -612,12 +609,12 @@
         defs += '<linearGradient id="' + id + 'k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f81a8"/><stop offset="1" stop-color="#34446a"/></linearGradient>';
         art = polyp(sp, mood, id);
       } else {
-        defs += '<radialGradient id="' + id + 'w"><stop offset="0" stop-color="#ffc2dc" stop-opacity=".5"/><stop offset="1" stop-color="#ffc2dc" stop-opacity="0"/></radialGradient>';
         art = pup(sp, mood, id);
       }
     } else {
       var g = GROW[stage];
       if (stage >= 6) defs += '<linearGradient id="' + id + 'G" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset="1" stop-color="#ffb020"/></linearGradient>';
+      if (stage === 7) defs += '<linearGradient id="' + id + 'V" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3e6ff"/><stop offset="1" stop-color="#a66bff"/></linearGradient>';
       if (!dead) {
         if (stage === 5) {
           defs += '<radialGradient id="' + id + 'h"><stop offset=".4" stop-color="#7fe3ff" stop-opacity="0"/><stop offset=".78" stop-color="#7fe3ff" stop-opacity=".34"/><stop offset="1" stop-color="#7fe3ff" stop-opacity="0"/></radialGradient>';
