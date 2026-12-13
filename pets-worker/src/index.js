@@ -10,6 +10,7 @@
    ════════════════════════════════════════════════════════════════════════ */
 
 const H = 3600e3;
+const ADMIN_ONLY = ['whale'];                              // can't be picked when hatching: only the admin panel can hand these out
 const SPECIES = ['whale', 'octopus', 'turtle', 'fish', 'shark', 'crab', 'dolphin', 'seal', 'jelly', 'urchin', 'seahorse', 'puffer', 'star', 'penguin', 'otter', 'manta'];
 /* % per hour. Gentle on purpose: visiting once a day keeps a pet happy */
 const RATE = {
@@ -266,6 +267,7 @@ async function adopt(env, body) {
   const code = normCode(body.code);
   if (!CODE_RE.test(code)) return json({ error: 'BAD_CODE' }, 400);
   if (!SPECIES.includes(body.species)) return json({ error: 'BAD_SPECIES' }, 400);
+  if (ADMIN_ONLY.includes(body.species)) return json({ error: 'ADMIN_ONLY' }, 403);
   const a = await auth(env, code, body.secret);
   if (a.error) return json({ error: a.error }, 403);
   const p = a.p;

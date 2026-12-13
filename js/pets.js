@@ -179,8 +179,10 @@
     var b = $(id); if (!b) return;
     b.addEventListener('click', function () { copy(code).then(function (ok) { toast(ok ? 'הקוד הועתק: ' + code : 'הקוד שלך: ' + code); }); });
   }
+  var ADMIN_ONLY = ['whale'];                              // the whale is only handed out from the admin panel
+  function pickable(s) { return ADMIN_ONLY.indexOf(s) < 0; }
   function previewRow() {
-    return '<div class="pt-parade" aria-hidden="true">' + ART.order.map(function (s, i) {
+    return '<div class="pt-parade" aria-hidden="true">' + ART.order.filter(pickable).map(function (s, i) {
       return '<div class="pt-parade-item" style="--i:' + i + '">' + ART.svg(s, 2, 'happy') + '<span>' + ART.info[s].he + '</span></div>';
     }).join('') + '</div>';
   }
@@ -282,7 +284,7 @@
     setView(
       '<h2 class="pt-h2">🥚 הביצה שלך מחכה! איזו חיה תהיה?</h2>' +
       '<p class="pt-help">תודה על הקנייה' + (owner ? ', <b>' + esc(owner) + '</b>' : '') + '! בחרו חיה ותנו לה שם. כל חיה מתחילה את החיים כמו בטבע: ביצה במים, ביצה בקן, נרתיק ביצה, פוליפ או גור, ואוכלת את מה שהיא אוכלת בים. <b>אי אפשר להחליף אחרי הבחירה.</b></p>' +
-      '<div class="pt-pick" role="radiogroup" aria-label="בחירת חיה">' + ART.order.map(function (s) {
+      '<div class="pt-pick" role="radiogroup" aria-label="בחירת חיה">' + ART.order.filter(pickable).map(function (s) {
         return '<button type="button" class="pt-pick-item" role="radio" aria-checked="false" data-s="' + s + '">' + ART.svg(s, 2, 'happy') + '<span>' + ART.info[s].he + '</span></button>';
       }).join('') + '</div>' +
       '<div class="pt-evo" id="ptEvo" hidden></div>' +
