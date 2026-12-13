@@ -584,7 +584,6 @@
     stage = Math.max(0, Math.min(7, stage | 0));
     mood = mood || 'happy';
     var id = 'kp' + (++uid), dead = mood === 'dead', o = origin(species);
-    var skin = !dead && opts.skin && SKINFX[opts.skin] ? opts.skin : '';
     var c1 = sp.c1, c2 = sp.c2;
     if (stage === 0 && o === 'pup') { c1 = sp.pup.c1; c2 = sp.pup.c2; }
     else if (stage === 1 || (stage === 0 && o === 'polyp')) { c1 = mix(c1, '#ffffff', .4); c2 = mix(c2, '#ffffff', .4); }
@@ -638,29 +637,10 @@
     }
     if (mood === 'sleep') front += ZZZ;
     var label = sp.he + ' · ' + (stage === 0 ? originHe(species) : STAGE[stage].he);
-    return '<svg class="kpet kpet--' + species + ' kpet--s' + stage + ' kpet--' + mood + (stage === 0 ? ' kpet--o-' + o : '') + (skin ? ' kskin kskin--' + skin : '') + '" viewBox="-10 -14 220 184" role="img" aria-label="' + label + '">' +
-      '<defs>' + defs + '</defs>' + (skin ? '<g class="ks-body">' : '') + back +
-      (dead ? '<g opacity=".55" filter="grayscale(1)">' + art + '</g>' : art) + front + (skin ? '</g><g class="ks-fx" aria-hidden="true">' + SKINFX[skin]() + '</g>' : '') + '</svg>';
+    return '<svg class="kpet kpet--' + species + ' kpet--s' + stage + ' kpet--' + mood + (stage === 0 ? ' kpet--o-' + o : '') + '" viewBox="-10 -14 220 184" role="img" aria-label="' + label + '">' +
+      '<defs>' + defs + '</defs>' + back +
+      (dead ? '<g opacity=".55" filter="grayscale(1)">' + art + '</g>' : art) + front + '</svg>';
   }
 
-
-  /* ── Skins: look-changing effects that work on every animal (colour filter on the body + floating bits around it) ── */
-  var SKIN_HE = { pink: 'ורוד', mint: 'מנטה', bubbles: 'בועות', sparkle: 'ניצוצות', shadow: 'צל', fire: 'אש', gold: 'זהב', rainbow: 'קשת', galaxy: 'גלקסיה' };
-  var SKIN_ORDER = ['pink', 'mint', 'bubbles', 'sparkle', 'shadow', 'fire', 'gold', 'rainbow', 'galaxy'];
-  function star4(x, y, sc, fill, i, cls) { return '<path class="' + cls + '" style="animation-delay:-' + ((i * 0.37) % 1.8).toFixed(2) + 's" transform="translate(' + x + ' ' + y + ') scale(' + sc + ')" fill="' + fill + '" d="M0-6 L1.7-1.7 L6 0 L1.7 1.7 L0 6 L-1.7 1.7 L-6 0 L-1.7-1.7Z"/>'; }
-  function rise(list, mk, cls, dur) { return list.map(function (a, i) { return '<g class="' + cls + '" style="animation-delay:-' + ((i * 0.83) % dur).toFixed(2) + 's;animation-duration:' + (dur + (i % 3) * 0.6).toFixed(1) + 's">' + mk(a, i) + '</g>'; }).join(''); }
-  var STARS6 = [[22, 36], [180, 30], [30, 126], [172, 134], [100, 2], [152, 74]];
-  var SKINFX = {
-    sparkle: function () { return STARS6.map(function (a, i) { return star4(a[0], a[1], 0.9 + (i % 3) * 0.25, '#fff6b8', i, 'ks-tw'); }).join(''); },
-    gold: function () { return [[24, 40], [178, 36], [36, 122], [168, 128]].map(function (a, i) { return star4(a[0], a[1], 0.9 + (i % 2) * 0.3, '#ffe38a', i, 'ks-tw'); }).join(''); },
-    rainbow: function () { var c = ['#ff6b6b', '#ffd23f', '#5be3b0', '#6cc6ff', '#c58bff']; return [[22, 36], [182, 40], [30, 128], [172, 130], [100, 2]].map(function (a, i) { return star4(a[0], a[1], 1, c[i], i, 'ks-tw'); }).join(''); },
-    mint: function () { return [[26, 44], [176, 120], [40, 134]].map(function (a, i) { return star4(a[0], a[1], 0.9, '#9ff5d1', i, 'ks-tw'); }).join(''); },
-    bubbles: function () { return rise([34, 62, 92, 124, 150, 176, 48], function (x, i) { var r = 2.4 + (i % 3) * 1.3; return '<circle cx="' + x + '" cy="' + (150 - (i % 2) * 8) + '" r="' + r + '" fill="rgba(255,255,255,.2)" stroke="#d6f3ff" stroke-width="1"/>'; }, 'ks-rise', 4.5); },
-    pink: function () { return rise([40, 90, 140, 170], function (x, i) { return '<path transform="translate(' + x + ' ' + (140 - (i % 2) * 10) + ') scale(' + (0.9 + (i % 2) * 0.3) + ')" fill="#ff8fb8" d="M0 3 C-6 -2 -3 -6 0 -2 C3 -6 6 -2 0 3Z"/>'; }, 'ks-rise', 5); },
-    shadow: function () { return rise([44, 82, 120, 158], function (x, i) { return '<circle cx="' + x + '" cy="' + (146 - (i % 2) * 6) + '" r="' + (5 + (i % 2) * 2) + '" fill="rgba(90,70,150,.4)"/>'; }, 'ks-rise', 5); },
-    fire: function () { return rise([46, 74, 100, 126, 154, 90], function (x, i) { var y = 142 - (i % 3) * 6; return '<path transform="translate(' + x + ' ' + y + ')" d="M0 -9 C4 -3 5 2 0 5 C-5 2 -4 -3 0 -9Z" fill="#ffae2e" stroke="#ff6a00" stroke-width=".8"/><path transform="translate(' + x + ' ' + (y + 1.5) + ') scale(.5)" d="M0 -9 C4 -3 5 2 0 5 C-5 2 -4 -3 0 -9Z" fill="#fff3a6"/>'; }, 'ks-flame', 2.4); },
-    galaxy: function () { var d = [[20, 20], [60, 6], [150, 12], [188, 52], [14, 90], [196, 100], [40, 150], [120, 160], [176, 150], [86, 28], [136, 40], [24, 60]]; return d.map(function (a, i) { return '<circle class="ks-tw" style="animation-delay:-' + ((i * 0.41) % 1.8).toFixed(2) + 's" cx="' + a[0] + '" cy="' + a[1] + '" r="' + (1 + (i % 3) * 0.6).toFixed(1) + '" fill="' + (i % 3 ? '#ffffff' : '#d3b8ff') + '"/>'; }).join('') + star4(172, 24, 1.1, '#e8d8ff', 1, 'ks-tw') + star4(26, 112, 0.9, '#cbb0ff', 3, 'ks-tw'); }
-  };
-
-  window.KPetArt = { svg: svg, skins: SKIN_ORDER, skinHe: SKIN_HE, order: ORDER, info: A, stages: STAGE, origin: origin, originHe: originHe };
+  window.KPetArt = { svg: svg, order: ORDER, info: A, stages: STAGE, origin: origin, originHe: originHe };
 })();
