@@ -91,8 +91,6 @@ body.pets-page { -webkit-user-select: none; user-select: none; }
 .pt-pick-item svg { width: 92px; height: 76px; }
 .pt-pick-item:hover { transform: translateY(-2px); background: rgba(var(--current-rgb), .1); }
 .pt-pick-item.on { background: rgba(var(--current-rgb), .25); border-color: var(--foam); box-shadow: 0 0 18px rgba(var(--current-rgb), .4); }
-.pt-pick-diet { display: block; max-width: 100%; padding: 0 4px; font-size: 11.5px; font-weight: 500; line-height: 1.25; color: var(--ink-dim); text-align: center; }
-.pt-pick-item.on .pt-pick-diet { color: #d8f1ff; }
 .pt-evo { margin-top: 14px; color: var(--ink-dim); }
 .pt-evo-food { margin: 6px 0 0; font-size: 14px; line-height: 1.6; }
 .pt-evo-food b { color: var(--ink); }

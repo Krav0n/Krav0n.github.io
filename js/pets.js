@@ -291,7 +291,7 @@
       '<div class="pt-pick" role="radiogroup" aria-label="בחירת חיה">' + ART.order.map(function (s) {
         var d = DIET[s];
         return '<button type="button" class="pt-pick-item" role="radio" aria-checked="false" data-s="' + s + '" title="' + esc(ART.info[s].he + ' · אוכל: ' + d.label) + '" aria-label="' + esc(ART.info[s].he + ', אוכל ' + d.label) + '">' +
-          ART.svg(s, 2, 'happy') + '<span>' + ART.info[s].he + '</span><small class="pt-pick-diet">' + d.icon + ' ' + esc(d.label) + '</small></button>';
+          ART.svg(s, 2, 'happy') + '<span>' + ART.info[s].he + '</span></button>';
       }).join('') + '</div>' +
       '<div class="pt-evo" id="ptEvo" hidden></div>' +
       '<form class="pt-row" id="ptAdopt">' +
