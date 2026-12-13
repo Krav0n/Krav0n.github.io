@@ -78,7 +78,7 @@ html.pl-lock, html.pl-lock body { overflow: hidden; }
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&family=Rubik:wght@400;500;600;700&display=swap">
-<script src="js/icons.js?v=20261213e"></script>
+<script src="js/icons.js?v=20261214a"></script>
 <link rel="stylesheet" href="css/theme.css?v=20261213e">
 <script src="js/daynight.js?v=20261213e"></script>
 <style>
@@ -136,16 +136,26 @@ body {
   border-radius: 30px;
   cursor: pointer;
   transition: color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  display: inline-flex; align-items: center; gap: 8px;
+  position: relative; z-index: 1;
 }
+.nav-tab i { font-size: 0.9em; opacity: 0.75; transition: opacity 0.25s ease, color 0.25s ease, transform 0.25s ease; }
 .nav-tab:hover { color: #ffffff; }
-a.nav-tab { text-decoration: none; display: inline-flex; align-items: center; }
-.nav-tab.active {
-  color: #ffffff;
-  background: linear-gradient(180deg, rgba(var(--current-rgb), 0.34), rgba(var(--current-rgb), 0.16));
-  box-shadow: inset 0 0 0 1px rgba(var(--current-rgb), 0.5), 0 4px 16px rgba(var(--current-rgb), 0.25);
+.nav-tab:hover i { opacity: 1; transform: translateY(-1px); }
+a.nav-tab { text-decoration: none; }
+.nav-tab.active { color: #ffffff; }
+.nav-tab.active i { opacity: 1; color: rgb(var(--current-rgb)); }
+/* one glowing line that glides under the active tab */
+.nav-glow {
+  position: absolute; left: 0; bottom: 3px; height: 3px; width: 0; border-radius: 3px; z-index: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(var(--current-rgb), 0), rgb(var(--current-rgb)) 25%, rgb(var(--current-rgb)) 75%, rgba(var(--current-rgb), 0));
+  box-shadow: 0 0 12px 1px rgba(var(--current-rgb), 0.75), 0 0 28px rgba(var(--current-rgb), 0.45);
+  opacity: 0;
 }
+.top-navbar.glow-on .nav-glow { opacity: 1; }
+.top-navbar.glow-ready .nav-glow { transition: transform 0.5s cubic-bezier(0.3, 1.3, 0.5, 1), width 0.5s cubic-bezier(0.3, 1.3, 0.5, 1); }
+@media (prefers-reduced-motion: reduce) { .top-navbar.glow-ready .nav-glow { transition: none; } }
 
 /* ── View sections ── */
 .view-section {
@@ -1077,7 +1087,8 @@ body.is-live .btn-kick .link-title::after {
   .setup-inner-grid { flex-direction: column; gap: 20px; }
   .setup-divider    { width: 100%; height: 1px; }
   .top-navbar        { width: 92%; justify-content: center; gap: 2px; }
-  .nav-tab           { padding: 10px 8px; flex: 1 1 auto; justify-content: center; text-align: center; font-size: 12px; letter-spacing: 0.4px; }
+  .nav-tab           { padding: 10px 6px; flex: 1 1 auto; justify-content: center; text-align: center; font-size: 12px; letter-spacing: 0; gap: 5px; }
+  .nav-tab i         { font-size: 11px; }
   .badges-container  { gap: 12px; }
   .badge-item        { width: 58px; }
   .badge-img         { width: 44px; height: 44px; }
@@ -1147,11 +1158,12 @@ body.is-live .btn-kick .link-title::after {
 
 <div class="site-wrapper">
   <nav class="top-navbar" aria-label="ניווט ראשי">
-    <button class="nav-tab active" type="button" data-target="homeView" aria-current="page">HOME</button>
-    <button class="nav-tab" type="button" data-target="infoView">INFO</button>
-    <button class="nav-tab" type="button" data-target="leaderboardView">LEADERBOARD</button>
-    <a class="nav-tab nav-tab--link" href="canvas.html">CANVAS</a>
-    <a class="nav-tab nav-tab--link" href="pets.html">PETS</a>
+    <span class="nav-glow" aria-hidden="true"></span>
+    <button class="nav-tab active" type="button" data-target="homeView" aria-current="page"><i class="fa-solid fa-house" aria-hidden="true"></i>Home</button>
+    <button class="nav-tab" type="button" data-target="infoView"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>Info</button>
+    <button class="nav-tab" type="button" data-target="leaderboardView"><i class="fa-solid fa-trophy" aria-hidden="true"></i>Leaderboard</button>
+    <a class="nav-tab nav-tab--link" href="canvas.html"><i class="fa-solid fa-palette" aria-hidden="true"></i>Canvas</a>
+    <a class="nav-tab nav-tab--link" href="pets.html"><i class="fa-solid fa-paw" aria-hidden="true"></i>Pets</a>
   </nav>
 
   <!-- ═══════════════ HOME ═══════════════ -->
@@ -1609,11 +1621,27 @@ function showView(id, updateHash) {
   });
   views.forEach(v => v.classList.remove('active'));
   target.classList.add('active');
+  moveNavGlow();
   if (updateHash) {
     const h = Object.keys(HASH_TO_VIEW).find(k => HASH_TO_VIEW[k] === id);
     if (h && history.replaceState) history.replaceState(null, '', h === '#home' ? location.pathname + location.search : h);
   }
 }
+const navBar  = document.querySelector('.top-navbar');
+const navGlow = document.querySelector('.nav-glow');
+function moveNavGlow() {
+  if (!navBar || !navGlow) return;
+  const a = navBar.querySelector('.nav-tab.active');
+  if (!a || !a.offsetWidth) return;
+  const w = Math.max(24, a.offsetWidth * 0.6);
+  navGlow.style.width = w + 'px';
+  navGlow.style.transform = 'translateX(' + (a.offsetLeft + (a.offsetWidth - w) / 2) + 'px)';
+  navBar.classList.add('glow-on');
+  requestAnimationFrame(() => requestAnimationFrame(() => navBar.classList.add('glow-ready')));
+}
+window.addEventListener('resize', moveNavGlow);
+window.addEventListener('load', moveNavGlow);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveNavGlow);
 tabs.forEach(tab => { if (tab.dataset.target) tab.addEventListener('click', () => showView(tab.dataset.target, true)); });
 if (HASH_TO_VIEW[location.hash]) showView(HASH_TO_VIEW[location.hash], false);
 window.addEventListener('hashchange', () => { if (HASH_TO_VIEW[location.hash]) showView(HASH_TO_VIEW[location.hash], false); });
