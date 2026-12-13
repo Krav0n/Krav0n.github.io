@@ -29,6 +29,7 @@ const clamp = v => Math.max(0, Math.min(100, v));
 
 function simulate(p, now) {
   if (p.status !== 'alive') return p;
+  if (p.god) { p.care += Math.max(0, now - p.last); p.hunger = p.fun = p.energy = p.clean = 100; p.asleep = 0; p.neglect = 0; p.last = now; return p; }   // god mode: never needs care, never dies, always grows
   let left = Math.min(Math.max(0, now - p.last), MAX_SIM);
   while (left > 0 && p.status === 'alive') {
     const step = Math.min(left, 5 * 60e3); left -= step;
@@ -122,6 +123,7 @@ async function init(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS links (link TEXT PRIMARY KEY, code TEXT, secret TEXT, exp INTEGER)`)
   ]);
   try { await db.prepare('ALTER TABLE pets ADD COLUMN secret TEXT').run(); } catch (e) { /* already there */ }
+  try { await db.prepare('ALTER TABLE pets ADD COLUMN god INTEGER DEFAULT 0').run(); } catch (e) { /* already there */ }
   ready = true;
 }
 async function sha(t) {
@@ -161,7 +163,7 @@ function publicPet(p) {
   return {
     status: p.status, species: p.species, name: p.name, owner: p.owner, born: p.born, last: p.last, care: p.care,
     hunger: p.hunger, fun: p.fun, energy: p.energy, clean: p.clean, asleep: !!p.asleep, neglect: p.neglect,
-    fed: p.fed, games: p.games, died: p.died, stage, lives: p.lives || 0,
+    fed: p.fed, games: p.games, died: p.died, stage, lives: p.lives || 0, god: !!p.god,
     stageName: STAGE_HE[stage], originType: originOf(p.species), diet: dietOf(p)
   };
 }
@@ -353,6 +355,16 @@ async function admin(env, request, url) {
     return json({ ok: true });
   }
   if (!p) return json({ error: 'NOT_FOUND' }, 404);
+  if (what === 'god') {                                     // admin only: god mode on/off for any pet (never dies, always full, always grows)
+    if (p.status === 'egg') return json({ error: 'IS_EGG' });
+    const on = body.on ? 1 : 0;
+    simulate(p, now);
+    if (on && p.status === 'dead') Object.assign(p, { status: 'alive', died: 0 });
+    p.god = on; p.last = now;
+    if (on) { p.hunger = p.fun = p.energy = p.clean = 100; p.asleep = 0; p.neglect = 0; }
+    await savePet(db, p); await db.prepare('UPDATE pets SET god = ? WHERE code = ?').bind(on, code).run(); await log(db, 'admin-god', code, p.owner, { on });
+    return json({ ok: true, pet: publicPet(p) });
+  }
   if (what === 'stage' || what === 'species') {             // admin only: how grown it is (0 start … 7 mythic), or which animal it is
     simulate(p, now);
     if (p.status !== 'alive') { await savePet(db, p); return json({ error: 'NOT_ALIVE', status: p.status }); }

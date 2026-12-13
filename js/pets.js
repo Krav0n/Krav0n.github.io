@@ -90,6 +90,7 @@
   /* ── simulation (mirrors the server, for smooth bars between syncs) ── */
   function simulate(p, t) {
     if (!p || p.status !== 'alive') return p;
+    if (p.god) { p.care += Math.max(0, t - p.last); p.hunger = p.fun = p.energy = p.clean = 100; p.asleep = false; p.neglect = 0; p.last = t; return p; }   // god mode
     var left = Math.min(Math.max(0, t - p.last), 8 * 24 * H);
     while (left > 0 && p.status === 'alive') {
       var step = Math.min(left, 5 * 60e3); left -= step;
@@ -405,7 +406,7 @@
     if (lastStage >= 0 && st > lastStage) grewUp(st);
     lastStage = st;
     $('pName').textContent = pet.name;
-    $('pSub').textContent = sp.he + ' · ' + (st === 0 ? ART.stages[0].he + ': ' + ART.originHe(pet.species) : ART.stages[st].he) + ' · בן ' + ageText(now() - pet.born);
+    $('pSub').textContent = sp.he + ' · ' + (st === 0 ? ART.stages[0].he + ': ' + ART.originHe(pet.species) : ART.stages[st].he) + ' · בן ' + ageText(now() - pet.born) + (pet.god ? ' · 👑 מצב אלוהים' : '');
     /* the food follows the age: the feed button shows it */
     var fb = $('aFeed');
     if (fb.dataset.d !== d.id) {
@@ -673,7 +674,7 @@
     adminReq({ do: 'list' }).then(function (d) {
       if (!d || d.error) { adminKey = ''; try { sessionStorage.removeItem('krav0n-pets-admin'); } catch (e) {} toast('מפתח שגוי'); adminView(); return; }
       try { sessionStorage.setItem('krav0n-pets-admin', adminKey); } catch (e) {}
-      var names = { redeem: '🛒 קנייה', 'redeem-badcode': '⚠️ קנייה עם קוד שגוי', 'redeem-unknown': '⚠️ קנייה עם קוד לא קיים', 'redeem-haspet': '⚠️ קנייה כשכבר יש חיה', adopt: '🥚 אימוץ', died: '🕯️ מת', 'admin-give': '🎁 מתנה', 'admin-revive': '💖 החייאה', 'admin-fill': '💯 מילוי', 'admin-delete': '🗑️ מחיקה', 'admin-stage': '📏 שינוי גודל', 'admin-species': '🔁 החלפת חיה' };
+      var names = { redeem: '🛒 קנייה', 'redeem-badcode': '⚠️ קנייה עם קוד שגוי', 'redeem-unknown': '⚠️ קנייה עם קוד לא קיים', 'redeem-haspet': '⚠️ קנייה כשכבר יש חיה', adopt: '🥚 אימוץ', died: '🕯️ מת', 'admin-give': '🎁 מתנה', 'admin-revive': '💖 החייאה', 'admin-fill': '💯 מילוי', 'admin-delete': '🗑️ מחיקה', 'admin-stage': '📏 שינוי גודל', 'admin-species': '🔁 החלפת חיה', 'admin-god': '👑 מצב אלוהים' };
       box.innerHTML = '<div class="pt-adm-head"><h2 class="pt-h2">🛠️ ניהול חיות</h2><button class="pt-btn pt-btn--ghost pt-btn--sm" type="button" id="admOut">יציאה</button></div>' +
         '<details class="pt-other" open><summary>הגדרת Streamer.bot</summary>' +
         '<p class="pt-help">ב-Kick צרו פרס <b>"' + esc(REWARD) + '"</b> ב-' + PRICE + ' נקודות, עם <b>בקשת טקסט מהצופה</b>. ב-Streamer.bot צרו פעולה (Action) עם טריגר <b>Kick → Channel Reward → Reward Redemption</b> לפרס הזה, ותת-פעולה <b>Core → Network → Fetch URL</b> עם הכתובת הזו, ושמירת התשובה במשתנה <b>petResult</b>:</p>' +
@@ -695,7 +696,7 @@
                 return '<option value="' + s + '"' + (s === p.species ? ' selected' : '') + '>' + ART.info[s].he + '</option>';
               }).join('') + '</select></label></div>' : '') +
             '</div>' +
-            '<div class="pt-adm-acts">' + (p.status !== 'egg' ? '<button class="pt-btn pt-btn--sm pt-btn--ok" data-do="' + (p.status === 'dead' ? 'revive' : 'fill') + '" data-c="' + p.code + '">' + (p.status === 'dead' ? 'החייאה' : 'מילוי') + '</button>' : '') +
+            '<div class="pt-adm-acts">' + (p.status !== 'egg' ? '<button class="pt-btn pt-btn--sm' + (p.god ? ' pt-btn--ok' : ' pt-btn--ghost') + '" data-god="' + (p.god ? 0 : 1) + '" data-c="' + p.code + '" aria-pressed="' + (p.god ? 'true' : 'false') + '" title="לא צריך לטפל בו, לא מת, תמיד גדל">👑 מצב אלוהים' + (p.god ? ': פעיל' : '') + '</button>' : '') + (p.status !== 'egg' ? '<button class="pt-btn pt-btn--sm pt-btn--ok" data-do="' + (p.status === 'dead' ? 'revive' : 'fill') + '" data-c="' + p.code + '">' + (p.status === 'dead' ? 'החייאה' : 'מילוי') + '</button>' : '') +
             '<button class="pt-btn pt-btn--sm pt-btn--danger" data-do="delete" data-c="' + p.code + '">מחיקה</button></div></div>';
         }).join('') || '<p class="pt-help">אין עדיין חיות.</p>') + '</div>' +
         '<details class="pt-other"><summary>יומן</summary><ul class="pt-log">' + d.log.map(function (r) {
@@ -716,6 +717,15 @@
             else toast(r && r.error === 'BAD_ACTION' ? 'צריך קודם לעדכן את השרת (Worker) ב-Cloudflare' : 'לא הצלחתי: ' + ((r && r.error) || 'שגיאה'));
             adminLoad(); load(true); loadAqua();
           }).catch(function () { sel.disabled = false; toast('אין חיבור לשרת'); });
+        };
+      });
+      box.querySelectorAll('[data-god]').forEach(function (b) {
+        b.onclick = function () {
+          var on = b.dataset.god === '1'; b.disabled = true;
+          adminReq({ do: 'god', code: b.dataset.c, on: on }).then(function (r) {
+            toast(r && r.ok ? (on ? '👑 מצב אלוהים הופעל' : 'מצב אלוהים כובה') : (r && r.error === 'BAD_ACTION' ? 'צריך קודם לעדכן את השרת (Worker) ב-Cloudflare' : 'לא הצלחתי: ' + ((r && r.error) || 'שגיאה')));
+            adminLoad(); load(true); loadAqua();
+          }).catch(function () { b.disabled = false; toast('אין חיבור לשרת'); });
         };
       });
       box.querySelectorAll('[data-do]').forEach(function (b) {
