@@ -406,7 +406,7 @@
     if (lastStage >= 0 && st > lastStage) grewUp(st);
     lastStage = st;
     $('pName').textContent = pet.name;
-    $('pSub').textContent = sp.he + ' · ' + (st === 0 ? ART.stages[0].he + ': ' + ART.originHe(pet.species) : ART.stages[st].he) + ' · בן ' + ageText(now() - pet.born) + (pet.god ? ' · 👑 מצב אלוהים' : '');
+    $('pSub').textContent = sp.he + ' · ' + (st === 0 ? ART.stages[0].he + ': ' + ART.originHe(pet.species) : ART.stages[st].he) + ' · בן ' + ageText(now() - pet.born);
     /* the food follows the age: the feed button shows it */
     var fb = $('aFeed');
     if (fb.dataset.d !== d.id) {

@@ -373,6 +373,7 @@ async function admin(env, request, url) {
       const st = Math.floor(Number(body.stage));
       if (!(st >= 0 && st < STAGES.length)) return json({ error: 'BAD_STAGE' }, 400);
       p.care = STAGES[st] * H;                              // it keeps growing from here as usual
+      p.born = now - STAGES[st] * H; p.fed = Math.floor(STAGES[st] / 5); p.games = Math.floor(STAGES[st] / 6);   // age and counters match the new size
       info = { stage: st, name: STAGE_HE[st] };
     } else {
       if (!SPECIES.includes(body.species)) return json({ error: 'BAD_SPECIES' }, 400);
