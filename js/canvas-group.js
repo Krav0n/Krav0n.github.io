@@ -865,11 +865,11 @@
         (access.openBy ? ' · בזכות <b>' + escapeHtml(access.openBy) + '</b>' : '') + '</span>';
     } else {
       cls = 'is-locked';
-      html = '<span class="ga-ico">🔒</span><span class="g-access-text"><b>הקנבס נעול</b>' +
-        '<br>כדי לצייר, קונים פרס בחנות הנקודות בקיק:' +
-        '<br>• <b>ציור אישי</b>: רק אתם מציירים, 20 דקות' +
-        '<br>• <b>קנבס פתוח</b>: כולם מציירים, 20 דקות' +
-        '<br>הזמן מתווסף לבד, אין צורך בקוד.</span>';
+      var cfgC = window.KRAV0N_CONFIG || {};
+      html = '<span class="g-access-text"><b>הקנבס נעול 🔒</b>' +
+        '<br>אפשר לרכוש רק בזמן לייב 🔴' +
+        '<br><br>• <b>ציור קבוצתי אישי</b> ניתן לרכוש בנקודות בקיק בערוץ (' + (cfgC.canvasPricePersonal || 650) + ' נקודות)' +
+        '<br>• <b>ציור קבוצתי לכולם</b> ניתן לרכוש בנקודות בקיק בערוץ (' + (cfgC.canvasPriceAll || 1250) + ' נקודות)</span>';
     }
     var key = cls + '|';
     if (cls === 'is-locked' && key === accessKey) { /* nothing ticks while locked */ }
