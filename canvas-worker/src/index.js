@@ -429,7 +429,7 @@ async function edgeTTS(text, voiceName, env) {
       '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"true","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\r\n');
     ws.send('X-RequestId:' + crypto.randomUUID().replace(/-/g, '') + '\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:' + stamp + 'Z\r\nPath:ssml\r\n\r\n' +
       "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><voice name='" + voiceName + "'>" +
-      "<prosody pitch='+0Hz' rate='+0%' volume='+0%'>" + (/Multilingual/.test(voiceName) ? "<lang xml:lang='he-IL'>" + xmlEscape(text) + '</lang>' : xmlEscape(text)) + '</prosody></voice></speak>');
+      "<prosody pitch='+0Hz' rate='+0%' volume='+0%'>" + xmlEscape(text) + '</prosody></voice></speak>');
   });
 }
 
@@ -490,7 +490,7 @@ async function handleStream(req, env, url, cors, ctx) {
   if (route === '/sample') {
     const id = String(url.searchParams.get('v') || '').toLowerCase();
     if (!VOICE_OPTIONS[id]) return json({ voices: Object.keys(VOICE_OPTIONS), male: voiceIdFor(env, 'male'), female: voiceIdFor(env, 'female') }, 200, cors);
-    const cache = caches.default, key = new Request('https://cache.krav0n/sample2/' + id);
+    const cache = caches.default, key = new Request('https://cache.krav0n/sample3/' + id);
     const hit = await cache.match(key);
     if (hit) return new Response(hit.body, { headers: { 'content-type': 'audio/mpeg', ...cors } });
     let audio;
