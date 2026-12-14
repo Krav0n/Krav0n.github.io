@@ -6,3 +6,7 @@ compatibility_date = "2026-11-01"
 binding = "DB"
 database_name = "krav0n-pets"
 database_id = "8765342d-92a2-404f-b352-4eee1417dce9"
+
+[[services]]
+binding = "CANVAS"
+service = "krav0n-canvas"
