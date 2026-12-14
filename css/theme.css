@@ -153,7 +153,7 @@ body {
   transform-origin: 50% 50%;
   will-change: transform;
   pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none;
-  opacity: 0.9;
+  opacity: 0.28;
   /* glow is baked into images/whale-glow.webp (see js/fx.js) */
 }
 body.access-no-animation .ocean__whale { display: none; }
