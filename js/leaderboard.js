@@ -227,7 +227,7 @@
     var li = el('li', 'lb-row' + (i < 3 ? ' rank-' + (i + 1) : ''));
     li.style.setProperty('--i', i);
 
-    var right = el('div', 'lb-col-right');
+    li.classList.add('lb-grid');
     var rank = el('span', 'lb-rank');
     if (i === 0)      { rank.classList.add('rank-gold');   rank.title = 'מקום 1'; rank.innerHTML = '<i class="fa-solid fa-trophy" aria-hidden="true"></i><span class="sr-only">1</span>'; }
     else if (i === 1) { rank.classList.add('rank-silver'); rank.title = 'מקום 2'; rank.innerHTML = '<i class="fa-solid fa-star" aria-hidden="true"></i><span class="sr-only">2</span>'; }
@@ -237,15 +237,17 @@
     var name = el('span', 'lb-name', r.user);
     name.title = r.user;
     name.setAttribute('dir', 'auto');
-    right.appendChild(rank);
-    right.appendChild(avatarNode(r.user));
-    right.appendChild(name);
+    var mid = el('div', 'lb-mid');
+    mid.appendChild(avatarNode(r.user));
+    mid.appendChild(name);
 
-    var left = el('div', 'lb-col-left');
-    left.appendChild(valueNode(b, r.value));
+    var val = el('div', 'lb-col-left');
+    val.appendChild(valueNode(b, r.value));
 
-    li.appendChild(right);
-    li.appendChild(left);
+    // left: place · middle: name · right: amount
+    li.appendChild(rank);
+    li.appendChild(mid);
+    li.appendChild(val);
     // how close to first place
     if (top) {
       var bar = el('span', 'lb-bar');
@@ -331,13 +333,14 @@
     for (var i = 0; i < 5; i++) {
       var li = el('li', 'lb-row skeleton');
       li.style.setProperty('--i', i);
-      var right = el('div', 'lb-col-right');
-      right.appendChild(el('span', 'lb-rank', String(i + 1)));
-      right.appendChild(el('span', 'lb-name', ' '));
-      var left = el('div', 'lb-col-left');
-      left.appendChild(el('span', 'lb-value', ' '));
-      li.appendChild(right);
-      li.appendChild(left);
+      li.classList.add('lb-grid');
+      var mid = el('div', 'lb-mid');
+      mid.appendChild(el('span', 'lb-name', ' '));
+      var val = el('div', 'lb-col-left');
+      val.appendChild(el('span', 'lb-value', ' '));
+      li.appendChild(el('span', 'lb-rank', String(i + 1)));
+      li.appendChild(mid);
+      li.appendChild(val);
       rows.push(li);
     }
     ol.replaceChildren.apply(ol, rows);
