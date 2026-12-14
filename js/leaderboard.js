@@ -238,14 +238,16 @@
     name.title = r.user;
     name.setAttribute('dir', 'auto');
     var mid = el('div', 'lb-mid');
-    mid.appendChild(avatarNode(r.user));
     mid.appendChild(name);
+    var lead = el('div', 'lb-lead');
+    lead.appendChild(rank);
+    lead.appendChild(avatarNode(r.user));
 
     var val = el('div', 'lb-col-left');
     val.appendChild(valueNode(b, r.value));
 
     // left: place · middle: name · right: amount
-    li.appendChild(rank);
+    li.appendChild(lead);
     li.appendChild(mid);
     li.appendChild(val);
     // how close to first place
@@ -338,7 +340,9 @@
       mid.appendChild(el('span', 'lb-name', ' '));
       var val = el('div', 'lb-col-left');
       val.appendChild(el('span', 'lb-value', ' '));
-      li.appendChild(el('span', 'lb-rank', String(i + 1)));
+      var lead = el('div', 'lb-lead');
+      lead.appendChild(el('span', 'lb-rank', String(i + 1)));
+      li.appendChild(lead);
       li.appendChild(mid);
       li.appendChild(val);
       rows.push(li);
