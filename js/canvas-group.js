@@ -869,8 +869,9 @@
     } else {
       cls = 'is-locked';
       html = '<span class="ga-ico">🔒</span><span class="g-access-text">הקנבס נעול. כדי לצייר, קנו בחנות הנקודות של <b>Krav0n</b> בקיק:' +
-        '<br>• <b>ציור אישי</b>: רק אתם מציירים 20 דקות. כתבו בפרס את הקוד שלכם' +
-        (myCode ? ': <button type="button" class="g-code" id="gCodeBtn" title="העתקת הקוד">' + myCode + '</button>' : ' (בחרו כינוי כדי לקבל קוד)') +
+        '<br>• <b>ציור אישי</b>: רק אתם מציירים 20 דקות. ' + (window.KAuth && window.KAuth.token()
+          ? 'קנו את הפרס ב-Kick — הזמן מתווסף אוטומטית לחשבון שלכם, בלי קוד.'
+          : 'כתבו בפרס את הקוד שלכם' + (myCode ? ': <button type="button" class="g-code" id="gCodeBtn" title="העתקת הקוד">' + myCode + '</button>' : ' (בחרו כינוי כדי לקבל קוד)')) +
         '<br>• <b>קנבס פתוח לכולם</b>: כל הצופים מציירים 20 דקות</span>';
     }
     var key = cls + '|' + (cls === 'is-locked' ? myCode : '');
