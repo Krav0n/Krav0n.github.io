@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Krav0n · OBS Overlay (TTS + עץ או פלי)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+  <meta name="robots" content="noindex">
+  <style>
+    :root {
+      --green: #53fc18;
+      --ink: #0d0f14;
+      --glass: rgba(13, 15, 20, 0.88);
+    }
+    /* 1rem = 16px on a 1920px wide scene, scales with the browser source size */
+    html { font-size: calc(100vw / 120); }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent !important;
+      font-family: 'Rubik', 'Segoe UI', Arial, sans-serif;
+    }
+
+    /* ═══════════════ TTS CARD ═══════════════
+       Default: top-right corner.
+       Change from the OBS URL: overlay.html?pos=bottom | top | left     */
+    .tts-card {
+      position: absolute;
+      right: 3rem;
+      top: 3rem;
+      width: max-content;
+      min-width: 18rem;
+      max-width: 42rem;
+      display: flex;
+      align-items: stretch;
+      background: var(--glass);
+      border-radius: 1.1rem;
+      overflow: hidden;
+      box-shadow: 0 1rem 2.6rem rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      transform: translate(0, -1.6rem) scale(0.97);
+      transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+      pointer-events: none;
+    }
+    .tts-card.active { opacity: 1; transform: translate(0, 0) scale(1); }
+
+    body.pos-bottom .tts-card { right: auto; left: 50%; top: auto; bottom: 5rem; max-width: 62rem; transform: translate(-50%, 1.6rem) scale(0.97); }
+    body.pos-bottom .tts-card.active { transform: translate(-50%, 0) scale(1); }
+    body.pos-top    .tts-card { right: auto; left: 50%; max-width: 62rem; transform: translate(-50%, -1.6rem) scale(0.97); }
+    body.pos-top    .tts-card.active { transform: translate(-50%, 0) scale(1); }
+    body.pos-left   .tts-card { right: auto; left: 3rem; }
+
+    .tts-accent {
+      width: 0.5rem;
+      flex: none;
+      background: linear-gradient(180deg, var(--green), #1fa800);
+    }
+    .tts-body { padding: 1.1rem 1.7rem 1.3rem 1.5rem; min-width: 0; }
+
+    .tts-head { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.35rem; }
+    .tts-user {
+      font-weight: 800;
+      font-size: 1.55rem;
+      color: var(--green);
+      letter-spacing: 0.02rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 40rem;
+    }
+
+    /* tiny equalizer, animates only while audio is playing */
+    .eq { display: flex; align-items: flex-end; gap: 0.2rem; height: 1.3rem; }
+    .eq i {
+      width: 0.28rem; height: 30%;
+      border-radius: 0.2rem;
+      background: var(--green);
+      animation: eq 0.9s ease-in-out infinite;
+      animation-play-state: paused;
+    }
+    .tts-card.active .eq i { animation-play-state: running; }
+    .eq i:nth-child(2) { animation-delay: -0.3s; }
+    .eq i:nth-child(3) { animation-delay: -0.6s; }
+    .eq i:nth-child(4) { animation-delay: -0.15s; }
+    @keyframes eq { 0%,100% { height: 25%; } 50% { height: 100%; } }
+
+    .tts-text {
+      font-weight: 500;
+      font-size: 2rem;
+      line-height: 1.35;
+      color: #fff;
+      word-break: break-word;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* ═══════════════ COIN FLIP ═══════════════ */
+    .coin-panel {
+      position: absolute;
+      left: 50%;
+      top: 38%;
+      width: 24rem;
+      padding: 1.4rem 1.6rem 1.7rem;
+      text-align: center;
+      background: var(--glass);
+      border-radius: 1.8rem;
+      box-shadow: 0 1.4rem 3.6rem rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.07);
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.85);
+      transition: opacity .3s ease, transform .4s cubic-bezier(.2,.9,.3,1.2);
+      pointer-events: none;
+    }
+    .coin-panel.active { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+    .coin-by {
+      font-size: 1.15rem;
+      font-weight: 500;
+      color: rgba(255,255,255,.6);
+      min-height: 1.6rem;
+    }
+    .coin-by b { color: var(--green); font-weight: 800; }
+
+    .coin-stage {
+      position: relative;
+      height: 19rem;
+      margin-top: .4rem;
+      perspective: 60rem;
+    }
+    .coin-shadow {
+      position: absolute;
+      left: 50%; bottom: .9rem;
+      width: 7.5rem; height: 1.2rem;
+      margin-left: -3.75rem;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,.55), rgba(0,0,0,0) 70%);
+    }
+    .coin-toss {
+      position: absolute;
+      left: 50%; bottom: 1.6rem;
+      width: 8.5rem; height: 8.5rem;
+      margin-left: -4.25rem;
+    }
+    .coin {
+      position: relative;
+      width: 100%; height: 100%;
+      transform-style: preserve-3d;
+    }
+    .coin .edge, .coin .face {
+      position: absolute; inset: 0;
+      border-radius: 50%;
+    }
+    .coin .edge { background: #8a6a12; }
+    .coin .edge:nth-child(odd) { background: #a47f17; }
+
+    .coin .face {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .coin .face::before {          /* inner ring */
+      content: ''; position: absolute; inset: .55rem;
+      border-radius: 50%;
+      border: .18rem solid rgba(0,0,0,.18);
+    }
+    .face.front {
+      transform: translateZ(.4rem);
+      background: radial-gradient(circle at 32% 28%, #fff4a0 0%, #ffd23a 40%, #c8920a 80%, #8a6200 100%);
+      box-shadow: inset 0 0 1rem rgba(120,70,0,.55);
+      color: #4a3200;
+    }
+    .face.back {
+      transform: rotateX(180deg) translateZ(.4rem);
+      background: radial-gradient(circle at 32% 28%, #ffffff 0%, #e4e8ee 40%, #aab2bf 80%, #6c7482 100%);
+      box-shadow: inset 0 0 1rem rgba(40,50,70,.5);
+      color: #2a3140;
+    }
+    .face .sym { font-size: 2.6rem; font-weight: 900; line-height: 1; }
+    .face .lbl { font-size: 1.15rem; font-weight: 800; margin-top: .25rem; letter-spacing: .05rem; }
+
+    .coin-result {
+      height: 3.4rem;
+      margin-top: .3rem;
+      font-size: 2.8rem;
+      font-weight: 900;
+      line-height: 3.4rem;
+      opacity: 0;
+      transform: scale(.6);
+      transition: opacity .25s ease, transform .35s cubic-bezier(.2,1.4,.4,1);
+    }
+    .coin-result.show { opacity: 1; transform: scale(1); }
+    .coin-result.heads { color: #ffd23a; text-shadow: 0 0 1.4rem rgba(255,210,58,.55); }
+    .coin-result.tails { color: #e4e8ee; text-shadow: 0 0 1.4rem rgba(220,230,255,.5); }
+
+    .spark {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: .5rem; height: .5rem;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    /* shown only when the page is opened in a normal browser (not OBS) and sound is blocked */
+    .setup-hint { position: absolute; left: 50%; bottom: 2rem; transform: translateX(-50%); padding: .8rem 1.4rem; border-radius: .9rem;
+      background: rgba(13,15,20,.9); color: #fff; font-size: 1.1rem; font-weight: 600; box-shadow: 0 0 0 1px rgba(83,252,24,.4); cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <!-- TTS: username + what they wrote -->
+  <div class="tts-card" id="ttsCard">
+    <div class="tts-accent"></div>
+    <div class="tts-body">
+      <div class="tts-head">
+        <span class="tts-user" id="ttsUsername"></span>
+        <span class="eq"><i></i><i></i><i></i><i></i></span>
+      </div>
+      <div class="tts-text" id="ttsMessage"></div>
+    </div>
+  </div>
+
+  <!-- Coin flip -->
+  <div class="coin-panel" id="coinPanel">
+    <div class="coin-by" id="coinBy"></div>
+    <div class="coin-stage" id="coinStage">
+      <div class="coin-shadow" id="coinShadow"></div>
+      <div class="coin-toss" id="coinToss">
+        <div class="coin" id="coin">
+          <div class="face front"><div class="sym">🌿</div><div class="lbl">עץ</div></div>
+          <div class="face back"><div class="sym">₪</div><div class="lbl">פלי</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="coin-result" id="coinResult"></div>
+  </div>
+
+  <div class="setup-hint" id="setupHint" hidden></div>
+  <script>
+/* ════════════════════════════════════════════════════════════════════════
+   Krav0n — OBS overlay: chat TTS + coin flip (עץ או פלי)
+   Runs entirely inside the OBS Browser Source. Nothing to start on the PC:
+   - Kick chat is read straight from Kick (Pusher WebSocket, real time)
+   - the voices (Avri "." / Hila ",") come from the Krav0n Cloudflare server
+   - settings and tests come from the control panel (obs/panel.html)
+   Position: overlay.html?pos=top | bottom | left (default: top-right)
+   ════════════════════════════════════════════════════════════════════════ */
+'use strict';
+const CFG = { kickSlug: 'krav0n' };
+const API = location.origin;                                   // this page is served by the server itself
+const OBS_KEY = new URLSearchParams(location.search).get('k') || '';
+const WS_API = API.replace(/^http/, 'ws');
+const FALLBACK_PUSHER = { key: '34bf7a0ff419a2a775b9', cluster: 'us2' };
+
+/* ─── Position from URL ─── */
+const params = new URLSearchParams(location.search);
+const posParam = params.get('pos');
+if (posParam) document.body.classList.add('pos-' + posParam);
+
+/* ─── DOM ─── */
+const ttsCard     = document.getElementById('ttsCard');
+const ttsUsername = document.getElementById('ttsUsername');
+const ttsMessage  = document.getElementById('ttsMessage');
+const coinPanel   = document.getElementById('coinPanel');
+const coinBy      = document.getElementById('coinBy');
+const coinToss    = document.getElementById('coinToss');
+const coinEl      = document.getElementById('coin');
+const coinShadow  = document.getElementById('coinShadow');
+const coinResult  = document.getElementById('coinResult');
+const coinStage   = document.getElementById('coinStage');
+const setupHint   = document.getElementById('setupHint');
+
+let config = { channel: String(CFG.kickSlug || 'krav0n').toLowerCase(), ttsEnabled: true, ttsUsers: [], mods: [], betCommand: '!e' };
+let configLoaded = false;
+// last settings are kept in OBS, so the overlay still works if the server can't be reached
+try { const saved = JSON.parse(localStorage.getItem('krav0n-overlay-config') || 'null'); if (saved) config = Object.assign(config, saved); } catch (e) {}
+
+/* ═════════════════════════════════════════════════════
+ *  Link to the control panel (settings + tests)
+ * ═════════════════════════════════════════════════════ */
+let room = null, roomRetry = 0;
+function roomSend(obj) { try { if (room && room.readyState === 1) room.send(JSON.stringify(obj)); } catch (e) {} }
+function connectRoom() {
+  if (!WS_API) return;
+  let ws;
+  try { ws = new WebSocket(WS_API + '/stream/ws?role=overlay&k=' + encodeURIComponent(OBS_KEY)); } catch (e) { return retryRoom(); }
+  room = ws;
+  ws.onopen = () => { roomRetry = 0; reportStatus(); };
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.t === 'config' && m.config) {
+      const channelChanged = configLoaded && m.config.channel !== config.channel;
+      config = Object.assign(config, m.config);
+      configLoaded = true;
+      try { localStorage.setItem('krav0n-overlay-config', JSON.stringify(config)); } catch (e) {}
+      if (channelChanged || !chat.started) startChat();
+    } else if (m.t === 'cmd') runCommand(m.cmd, m.data || {});
+  };
+  ws.onclose = () => { if (room === ws) retryRoom(); };
+}
+function retryRoom() { room = null; setTimeout(connectRoom, Math.min(30000, 1000 * Math.pow(2, roomRetry++))); }
+
+function runCommand(cmd, data) {
+  if (cmd === 'test_tts') {
+    const gender = data.gender === 'female' ? 'female' : 'male';
+    const text = String(data.text || '').trim();
+    if (text) queueTTS({ id: 'test_' + Date.now(), username: data.username || 'בדיקת מערכת', content: text, gender });
+  } else if (cmd === 'flip') {
+    triggerCoinFlip(data.by || config.channel);
+  } else if (cmd === 'simulate') {
+    const id = 'sim_' + Date.now();
+    lastSimulatedId = id;
+    handleIncomingMessage({ id, username: String(data.username || 'tester'), content: String(data.content || ''),
+      isModerator: !!data.isMod, isBroadcaster: !!data.isBroadcaster });
+  } else if (cmd === 'delete_last') {
+    if (lastSimulatedId) handleDeleted(lastSimulatedId);
+  } else if (cmd === 'stop') {
+    ttsQueue.forEach(j => j.audio && j.audio.pause());
+    ttsQueue = [];
+    if (current) abortCurrent();
+  }
+}
+let lastSimulatedId = null;
+
+/* ═════════════════════════════════════════════════════
+ *  Kick chat (Pusher WebSocket, straight from Kick)
+ * ═════════════════════════════════════════════════════ */
+const chat = { started: false, gen: 0, ws: null, chatroomId: null, retry: 0, ready: false, seen: new Set(), deleted: new Set(), lastAct: 0, mode: 'off' };
+
+function reportStatus(extra) {
+  roomSend({ t: 'status', status: { chat: chat.ready ? 'connected' : (chat.started ? 'connecting' : 'off'), channel: config.channel, ...(extra || {}) } });
+}
+
+async function getJSON(url, opts) {
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
+  try { const r = await fetch(url, { ...(opts || {}), signal: ctrl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+
+async function findChatroom(slug) {
+  try {
+    const d = await getJSON('https://kick.com/api/v2/channels/' + encodeURIComponent(slug), { headers: { Accept: 'application/json' } });
+    if (d && d.chatroom && d.chatroom.id) return d.chatroom.id;
+  } catch (e) {}
+  if (API) {
+    try { const d = await getJSON(API + '/stream/channel?slug=' + encodeURIComponent(slug)); if (d && d.chatroomId) return d.chatroomId; } catch (e) {}
+  }
+  return null;
+}
+async function pusherCreds() {
+  if (API) { try { const d = await getJSON(API + '/stream/pusher'); if (d && d.key && d.cluster) return d; } catch (e) {} }
+  return FALLBACK_PUSHER;
+}
+
+async function startChat() {
+  const gen = ++chat.gen;
+  chat.started = true; chat.ready = false;
+  if (chat.ws) { try { chat.ws.close(); } catch (e) {} chat.ws = null; }
+  reportStatus();
+  const id = await findChatroom(config.channel);
+  if (gen !== chat.gen) return;
+  if (!id) { reportStatus({ error: 'לא מצאתי את הערוץ ' + config.channel + ' ב-Kick, מנסה שוב...' }); setTimeout(() => { if (gen === chat.gen) startChat(); }, 10000); return; }
+  chat.chatroomId = id;
+  openPusher(gen);
+}
+
+async function openPusher(gen) {
+  const creds = await pusherCreds();
+  if (gen !== chat.gen) return;
+  const ws = new WebSocket('wss://ws-' + creds.cluster + '.pusher.com/app/' + creds.key + '?protocol=7&client=js&version=8.4.0&flash=false');
+  chat.ws = ws; chat.lastAct = Date.now();
+  const subTimeout = setTimeout(() => { if (!chat.ready && chat.ws === ws) { try { ws.close(); } catch (e) {} } }, 8000);
+  ws.onmessage = (ev) => {
+    if (gen !== chat.gen) return;
+    chat.lastAct = Date.now();
+    let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    const event = msg.event || '';
+    if (event === 'pusher:connection_established') {
+      ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: 'chatrooms.' + chat.chatroomId + '.v2' } }));
+      return;
+    }
+    if (event === 'pusher_internal:subscription_succeeded') { clearTimeout(subTimeout); chat.ready = true; chat.retry = 0; reportStatus(); return; }
+    if (event === 'pusher:ping') { ws.send(JSON.stringify({ event: 'pusher:pong', data: {} })); return; }
+    if (event === 'pusher:error') return;
+    let data = msg.data;
+    if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { return; } }
+    if (!data) return;
+    if (event === 'App\\Events\\ChatMessageEvent') {
+      if (data.id && chat.seen.has(data.id)) return;
+      remember(chat.seen, data.id);
+      fromKick(data);
+    } else if (event === 'App\\Events\\MessageDeletedEvent') {
+      handleDeleted((data.message && data.message.id) || data.id);
+    }
+  };
+  ws.onclose = () => {
+    clearTimeout(subTimeout);
+    if (gen !== chat.gen || chat.ws !== ws) return;
+    chat.ready = false; chat.ws = null; reportStatus();
+    setTimeout(() => { if (gen === chat.gen) openPusher(gen); }, Math.min(30000, 1000 * Math.pow(2, chat.retry++)));
+  };
+}
+// let the panel know we're alive every 30s
+setInterval(() => reportStatus(), 30000);
+// keep-alive: Pusher drops idle sockets
+setInterval(() => {
+  const ws = chat.ws; if (!ws || ws.readyState !== 1) return;
+  const idle = Date.now() - chat.lastAct;
+  if (idle > 150000) { try { ws.close(); } catch (e) {} } else if (idle > 60000) ws.send(JSON.stringify({ event: 'pusher:ping', data: {} }));
+}, 30000);
+
+function remember(set, id) { if (!id) return; set.add(id); if (set.size > 600) { const keep = [...set].slice(-300); set.clear(); keep.forEach(x => set.add(x)); } }
+
+function fromKick(d) {
+  if (!d || !d.sender || !d.sender.username) return;
+  const badges = (d.sender.identity && d.sender.identity.badges) || [];
+  const slug = String(d.sender.slug || d.sender.username).toLowerCase();
+  handleIncomingMessage({
+    id: d.id || ('k_' + Date.now()),
+    username: d.sender.username,
+    content: d.content || '',
+    isModerator: badges.some(b => b.type === 'moderator'),
+    isBroadcaster: badges.some(b => b.type === 'broadcaster') || slug === config.channel
+  });
+}
+
+/* ═════════════════════════════════════════════════════
+ *  Messages → TTS / coin flip
+ * ═════════════════════════════════════════════════════ */
+function detectTTS(text) {
+  const t = String(text || '').trim();
+  if (t[0] !== '.' && t[0] !== ',') return null;
+  const clean = t.slice(1).trim();
+  return clean ? { gender: t[0] === ',' ? 'female' : 'male', cleanText: clean } : null;
+}
+
+function handleIncomingMessage(msg) {
+  const user = String(msg.username || '').trim();
+  const low = user.toLowerCase();
+  const content = String(msg.content || '').trim();
+  roomSend({ t: 'chat', msg: { id: msg.id, username: user, content: content.slice(0, 300), mod: !!(msg.isModerator || msg.isBroadcaster) } });
+
+  const cmd = (config.betCommand || '!e').toLowerCase();
+  const lowC = content.toLowerCase();
+  if (lowC === cmd || lowC.startsWith(cmd + ' ')) {
+    const isMod = msg.isModerator || msg.isBroadcaster || low === config.channel || (config.mods || []).some(m => m.toLowerCase() === low);
+    if (isMod) triggerCoinFlip(user);
+    return;
+  }
+  if (!config.ttsEnabled) return;
+  if (!(config.ttsUsers || []).some(u => u.toLowerCase() === low)) return;
+  const tts = detectTTS(content);
+  if (!tts) return;
+  queueTTS({ id: msg.id, username: user, content: tts.cleanText, gender: tts.gender });
+}
+
+function handleDeleted(id) {
+  const key = String(id || '');
+  if (!key || chat.deleted.has(key)) return;
+  remember(chat.deleted, key);
+  roomSend({ t: 'deleted', id: key });
+  const before = ttsQueue.length;
+  ttsQueue = ttsQueue.filter(j => { if (String(j.id) === key) { if (j.audio) { j.audio.src = ''; } return false; } return true; });
+  if (current && String(current.id) === key) abortCurrent();
+}
+
+/* ═════════════════════════════════════════════════════
+ *  TTS — the voice starts downloading the moment the message arrives,
+ *  messages play in chat order, and the card appears exactly when the
+ *  sound starts (text and voice together).
+ * ═════════════════════════════════════════════════════ */
+let ttsQueue = [];      // jobs waiting, in order
+let current = null;
+
+function ttsUrl(text, gender) { return API + '/stream/tts?k=' + encodeURIComponent(OBS_KEY) + '&v=' + gender + '&t=' + encodeURIComponent(text.slice(0, 300)); }
+function googleUrl(text) { return 'https://translate.google.com/translate_tts?ie=UTF-8&tl=iw&client=tw-ob&q=' + encodeURIComponent(text.slice(0, 190)); }
+
+function queueTTS(job) {
+  job.speakText = job.content.replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!job.speakText) return;
+  job.audio = new Audio();
+  job.audio.preload = 'auto';
+  // download the voice now (in parallel) so it is ready when its turn comes
+  fetch(ttsUrl(job.speakText, job.gender))
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); job.source = r.headers.get('x-tts') || 'edge'; return r.blob(); })
+    .then(b => {
+      // Microsoft unavailable → Google's single (female) voice; make the "." voice deeper so it still sounds male
+      if (job.gender === 'male' && job.source === 'google') { deepen(job.audio); }
+      job.audio.src = URL.createObjectURL(b);
+      job.audio.load();
+    })
+    .catch(() => { job.audio.src = googleUrl(job.speakText); if (job.gender === 'male') { deepen(job.audio); } });
+  ttsQueue.push(job);
+  roomSend({ t: 'tts', id: job.id, username: job.username, gender: job.gender });
+  processTts();
+}
+
+// lower + slower: makes Google's voice sound male (playback rate survives a new src only as defaultPlaybackRate)
+function deepen(a) { a.preservesPitch = false; a.mozPreservesPitch = false; a.webkitPreservesPitch = false; a.defaultPlaybackRate = 0.8; a.playbackRate = 0.8; }
+
+function showCard(job) {
+  ttsUsername.textContent = job.username;
+  ttsMessage.textContent = job.content;
+  ttsCard.classList.add('active');
+}
+
+function processTts() {
+  if (current || ttsQueue.length === 0) return;
+  const job = ttsQueue.shift();
+  const cur = current = { id: job.id, audio: job.audio, timers: [], done: false, shown: false, triedGoogle: !API };
+  const reveal = () => { if (!cur.shown && !cur.done) { cur.shown = true; showCard(job); } };
+  const audio = job.audio;
+
+  const fallback = () => {
+    if (cur.done) return;
+    if (!cur.triedGoogle) {            // Cloudflare failed → Google's voice straight from the browser
+      cur.triedGoogle = true;
+      audio.src = googleUrl(job.speakText);
+      if (job.gender === 'male') deepen(audio);
+      audio.play().catch(() => { reveal(); speakInstant(job.speakText, job.gender, cur); });
+      return;
+    }
+    reveal(); speakInstant(job.speakText, job.gender, cur);
+  };
+  audio.addEventListener('playing', reveal);
+  audio.addEventListener('ended', () => finishTts(cur));
+  audio.addEventListener('error', () => { if (audio.getAttribute('src')) fallback(); });
+  const start = () => {
+    if (cur.done) return;
+    if (!audio.getAttribute('src')) { cur.timers.push(setTimeout(start, 100)); return; }   // still downloading
+    audio.play().catch((err) => {
+      if (err && err.name === 'NotAllowedError') { showSoundHint(); }
+      fallback();
+    });
+  };
+  start();
+  // never hang the queue
+  cur.timers.push(setTimeout(() => { if (!cur.shown && !cur.done) { reveal(); cur.timers.push(setTimeout(() => finishTts(cur), 3000)); } }, 9000));
+  cur.timers.push(setTimeout(() => finishTts(cur), 60000));
+}
+
+function speakInstant(text, gender, cur) {
+  if (!('speechSynthesis' in window)) { cur.timers.push(setTimeout(() => finishTts(cur), 2500)); return; }
+  window.speechSynthesis.cancel();
+  const he = window.speechSynthesis.getVoices().filter(v => v.lang && v.lang.startsWith('he'));
+  if (!he.length) { cur.timers.push(setTimeout(() => finishTts(cur), 2500)); return; }
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'he-IL'; u.pitch = gender === 'female' ? 1.15 : 0.95; u.voice = he[0];
+  u.onend = u.onerror = () => finishTts(cur);
+  window.speechSynthesis.speak(u);
+}
+
+function endCurrent(cur, holdMs) {
+  if (cur.done) return;
+  cur.done = true;
+  cur.timers.forEach(clearTimeout);
+  setTimeout(() => {
+    ttsCard.classList.remove('active');
+    setTimeout(() => { if (current === cur) current = null; processTts(); }, 280);
+  }, holdMs);
+}
+function finishTts(cur) { endCurrent(cur, ttsQueue.length ? 150 : 800); }
+function abortCurrent() {
+  const cur = current; if (!cur) return;
+  try { if (cur.audio) { cur.audio.pause(); cur.audio.src = ''; } if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+  endCurrent(cur, 0);
+}
+
+// In a normal browser tab sound is blocked until a click (OBS has no such limit)
+function showSoundHint() {
+  if (!setupHint.hidden) return;
+  setupHint.textContent = '🔊 לחץ כאן כדי לאפשר קול (ב-OBS זה לא נדרש)';
+  setupHint.hidden = false;
+  setupHint.onclick = () => { setupHint.hidden = true; try { getCtx(); } catch (e) {} };
+}
+
+/* ═════════════════════════════════════════════════════
+ *  Coin flip
+ * ═════════════════════════════════════════════════════ */
+let isFlipping = false;
+function triggerCoinFlip(startedBy) {
+  if (isFlipping) return;
+  isFlipping = true;
+  const result = Math.random() < 0.5 ? 'עץ' : 'פלי';
+  roomSend({ t: 'status', flip: { by: startedBy, result } });
+  runCoinFlip({ result, startedBy });
+  setTimeout(() => { isFlipping = false; }, 6000);
+}
+
+/* ═════════════════════════════════════════════════════
+ *  Sound effects (coin)
+ * ═════════════════════════════════════════════════════ */
+let audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function playSpinSound() {
+  try {
+    const ctx = getCtx(), now = ctx.currentTime;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(700, now);
+    osc.frequency.exponentialRampToValueAtTime(2600, now + 0.35);
+    osc.frequency.exponentialRampToValueAtTime(1100, now + 1.0);
+    osc.frequency.exponentialRampToValueAtTime(2000, now + 1.7);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 1.9);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(now); osc.stop(now + 1.9);
+  } catch (e) {}
+}
+
+function playLandingSound() {
+  try {
+    const ctx = getCtx(), now = ctx.currentTime;
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+    o1.type = 'sine';     o1.frequency.setValueAtTime(2400, now); o1.frequency.exponentialRampToValueAtTime(700, now + 0.5);
+    o2.type = 'triangle'; o2.frequency.setValueAtTime(1200, now); o2.frequency.exponentialRampToValueAtTime(350, now + 0.5);
+    g.gain.setValueAtTime(0.3, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    o1.connect(g); o2.connect(g); g.connect(ctx.destination);
+    o1.start(now); o2.start(now); o1.stop(now + 0.5); o2.stop(now + 0.5);
+  } catch (e) {}
+}
+
+/* ═════════════════════════════════════════════════════
+ *  Coin flip
+ *  Toss arc (translateY) + spin around the horizontal axis (rotateX).
+ *  Result is decided by the server; the animation only lands on it.
+ * ═════════════════════════════════════════════════════ */
+
+// Build coin thickness once: a stack of discs between the two faces
+(function buildEdge() {
+  for (let i = -4; i <= 4; i++) {
+    const d = document.createElement('div');
+    d.className = 'edge';
+    d.style.transform = `translateZ(${i * 0.1}rem)`;
+    coinEl.insertBefore(d, coinEl.firstChild);
+  }
+})();
+
+const TOSS_MS = 2200;
+const SHOW_AFTER_LAND_MS = 3000;
+
+let coinAnims = [];
+let coinTimers = [];
+let sparks = [];
+
+function resetCoin() {
+  coinAnims.forEach(a => a.cancel());
+  coinAnims = [];
+  coinTimers.forEach(clearTimeout);
+  coinTimers = [];
+  sparks.forEach(s => s.remove());
+  sparks = [];
+  coinResult.className = 'coin-result';
+  coinResult.textContent = '';
+}
+
+function burst(color) {
+  const colors = color === 'gold'
+    ? ['#fff4a0', '#ffd23a', '#ffb300', '#ffffff']
+    : ['#ffffff', '#e4e8ee', '#aab2bf', '#8fd3ff'];
+  for (let i = 0; i < 18; i++) {
+    const s = document.createElement('div');
+    s.className = 'spark';
+    s.style.background = colors[i % colors.length];
+    coinStage.appendChild(s);
+    sparks.push(s);
+    const ang = (Math.PI * 2 * i) / 18 + Math.random() * 0.3;
+    const dist = 90 + Math.random() * 80;
+    s.animate([
+      { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${Math.cos(ang) * dist}px), calc(-50% + ${Math.sin(ang) * dist - 20}px)) scale(0)`, opacity: 0 }
+    ], { duration: 700 + Math.random() * 300, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+  }
+}
+
+function runCoinFlip({ result, startedBy }) {
+  resetCoin();
+
+  const isTails = result === 'פלי';
+  coinBy.innerHTML = startedBy ? `הוטל ע״י <b></b>` : '';
+  if (startedBy) coinBy.querySelector('b').textContent = startedBy;
+
+  coinPanel.classList.add('active');
+  playSpinSound();
+
+  const px = (n) => `${n}px`;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const peak = -8.2 * rem;       // toss height (stays inside the panel)
+  const bounce = -1.3 * rem;
+
+  // Arc: up, down, small bounce, settle
+  coinAnims.push(coinToss.animate([
+    { transform: 'translateY(0)',            easing: 'cubic-bezier(.2,.7,.4,1)' },
+    { transform: `translateY(${px(peak)})`,  easing: 'cubic-bezier(.6,0,.9,.6)', offset: 0.42 },
+    { transform: 'translateY(0)',            easing: 'cubic-bezier(.2,.7,.4,1)', offset: 0.78 },
+    { transform: `translateY(${px(bounce)})`, easing: 'cubic-bezier(.6,0,.9,.6)', offset: 0.9 },
+    { transform: 'translateY(0)' }
+  ], { duration: TOSS_MS, fill: 'forwards' }));
+
+  // Shadow shrinks while the coin is high
+  coinAnims.push(coinShadow.animate([
+    { transform: 'scale(1)',    opacity: 1 },
+    { transform: 'scale(.45)',  opacity: .35, offset: 0.42 },
+    { transform: 'scale(1)',    opacity: 1,   offset: 0.78 },
+    { transform: 'scale(.9)',   opacity: .9,  offset: 0.9 },
+    { transform: 'scale(1)',    opacity: 1 }
+  ], { duration: TOSS_MS, fill: 'forwards' }));
+
+  // Spin: 5 full turns + land on the right face (back face = 180deg)
+  const finalDeg = 5 * 360 + (isTails ? 180 : 0);
+  coinAnims.push(coinEl.animate([
+    { transform: 'rotateX(0deg)' },
+    { transform: `rotateX(${finalDeg}deg)` }
+  ], { duration: TOSS_MS * 0.82, easing: 'cubic-bezier(.25,.6,.3,1)', fill: 'forwards' }));
+
+  // Landing: result text, sound, sparks
+  coinTimers.push(setTimeout(() => {
+    playLandingSound();
+    coinResult.textContent = result;
+    coinResult.className = 'coin-result show ' + (isTails ? 'tails' : 'heads');
+    burst(isTails ? 'silver' : 'gold');
+  }, TOSS_MS * 0.82));
+
+  // Hide
+  coinTimers.push(setTimeout(() => {
+    coinPanel.classList.remove('active');
+  }, TOSS_MS + SHOW_AFTER_LAND_MS));
+}
+
+/* ─── go ─── */
+connectRoom();
+// if the server can't be reached, still read chat with the last known channel
+setTimeout(() => { if (!chat.started) startChat(); }, 4000);
+
+  </script>
+</body>
+</html>

@@ -425,10 +425,13 @@ async function admin(env, request, url) {
 const OWNER_SCOPES = 'user:read events:subscribe channel:rewards:read channel:rewards:write';
 const KICK_API = 'https://api.kick.com/public/v1';
 const EVENT_NAME = 'channel.reward.redemption.updated';
+const ALL_EVENTS = [EVENT_NAME, 'chat.message.sent', 'channel.subscription.gifts', 'kicks.gifted', 'livestream.status.updated'];
 
 async function kv(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS kick_kv (k TEXT PRIMARY KEY, v TEXT)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS kick_seen (id TEXT PRIMARY KEY, t INTEGER)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS lb (user TEXT, day INTEGER, watch INTEGER DEFAULT 0, gifted INTEGER DEFAULT 0, kicks INTEGER DEFAULT 0, PRIMARY KEY (user, day))').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS lb_seen (user TEXT PRIMARY KEY, t INTEGER)').run();
 }
 const kvGet = async (env, k) => { const r = await env.DB.prepare('SELECT v FROM kick_kv WHERE k = ?').bind(k).first(); return r ? r.v : ''; };
 const kvSet = (env, k, v) => env.DB.prepare('INSERT OR REPLACE INTO kick_kv VALUES (?, ?)').bind(k, String(v)).run();
@@ -466,12 +469,17 @@ async function ownerConnected(env, tj) {
   await kv(env);
   await saveTokens(env, tj);
   await kvSet(env, 'broadcaster', id);
-  const sr = await fetch(KICK_API + '/events/subscriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + tj.access_token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ broadcaster_user_id: Number(id), events: [{ name: EVENT_NAME, version: 1 }], method: 'webhook' }) });
-  const sj = await sr.text();
-  await log(env.DB, 'kick-subscribe', '', name, { status: sr.status, body: sj.slice(0, 300) });
-  if (!sr.ok) return page('ההרשמה לאירועים נכשלה', ['קיק החזיר: <code dir="ltr">' + sr.status + ' ' + sj.slice(0, 300).replace(/</g, '&lt;') + '</code>', 'ודא שב-kick.com/settings/developer ה-Webhooks מופעלים עם הכתובת /kick/webhook של השרת הזה.'], false);
-  return page('✅ מחובר!', ['מעכשיו כל קנייה בחנות הנקודות מגיעה ישר לשרת, גם כשהמחשב כבוי.', 'אפשר לכבות את הפעולות של הקנבס והחיות ב-Streamer.bot (אחרת כל קנייה תיספר פעמיים).', 'בדיקת מצב: <code dir="ltr">/kick/status?key=ADMIN_KEY</code>'], true);
+  const results = [];
+  for (const ev of ALL_EVENTS) {
+    const sr = await fetch(KICK_API + '/events/subscriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + tj.access_token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ broadcaster_user_id: Number(id), events: [{ name: ev, version: 1 }], method: 'webhook' }) });
+    results.push({ ev, ok: sr.ok, status: sr.status, body: (await sr.text()).slice(0, 200) });
+  }
+  await log(env.DB, 'kick-subscribe', '', name, results);
+  if (!results[0].ok) return page('ההרשמה לאירועים נכשלה', ['קיק החזיר: <code dir="ltr">' + results[0].status + ' ' + results[0].body.replace(/</g, '&lt;') + '</code>', 'ודא שב-kick.com/settings/developer ה-Webhooks מופעלים עם הכתובת /kick/webhook של השרת הזה.'], false);
+  await kvSet(env, 'tracking_since', (await kvGet(env, 'tracking_since')) || Date.now());
+  const bad = results.filter(r => !r.ok).map(r => r.ev + ' (' + r.status + ')');
+  return page('✅ מחובר!', [(bad.length ? '⚠️ אירועים שלא נרשמו: <code dir="ltr">' + bad.join(', ') + '</code>' : 'כל האירועים נרשמו: קניות, צ׳אט, סאבים במתנה, Kicks ולייב.'),'מעכשיו כל קנייה בחנות הנקודות מגיעה ישר לשרת, גם כשהמחשב כבוי.', 'אפשר לכבות את הפעולות של הקנבס והחיות ב-Streamer.bot (אחרת כל קנייה תיספר פעמיים).', 'בדיקת מצב: <code dir="ltr">/kick/status?key=ADMIN_KEY</code>'], true);
 }
 
 /* Kick signs every webhook: RSA-SHA256 over "messageId.timestamp.body" */
@@ -542,8 +550,13 @@ async function kickWebhook(env, req, ctx) {
   const body = await req.text();
   if (!(await kickVerify(req, body))) return text('BAD_SIGNATURE', 401);
   const type = req.headers.get('Kick-Event-Type');
-  if (type !== EVENT_NAME) return text('OK');
   let ev; try { ev = JSON.parse(body); } catch (e) { return text('BAD_JSON', 400); }
+  if (type !== EVENT_NAME) {
+    await kv(env);
+    const job = statEvent(env, type, ev, req.headers.get('Kick-Event-Message-Id')).catch(e => log(env.DB, 'kick-error', '', '', { type, err: String(e && e.message || e) }));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+    return text('OK');
+  }
   if (ev.status === 'rejected') return text('OK');
   await kv(env);
   const id = String(ev.id || req.headers.get('Kick-Event-Message-Id'));
@@ -552,6 +565,66 @@ async function kickWebhook(env, req, ctx) {
   const job = handleRedemption(env, ev).catch(e => log(env.DB, 'kick-error', '', '', { err: String(e && e.message || e) }));
   if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
   return text('OK');
+}
+
+/* ═══════════════════ Leaderboard (watch time / gifted subs / Kicks) + live status ═══════════════════
+   Filled by the same Kick webhooks. Watch time = time a viewer is active in chat while live:
+   each message counts the gap since their previous one (max 5 minutes), or 1 minute for the first. */
+const DAY = 864e5;
+const dayOf = t => Math.floor(t / DAY);
+const lbName = u => String(u || '').replace(/[<>"'`\\]/g, '').trim().slice(0, 40);
+async function lbAdd(env, user, col, n) {
+  user = lbName(user); if (!user || !(n > 0)) return;
+  await env.DB.prepare(`INSERT INTO lb (user, day, ${col}) VALUES (?, ?, ?) ON CONFLICT(user, day) DO UPDATE SET ${col} = ${col} + excluded.${col}`).bind(user, dayOf(Date.now()), Math.round(n)).run();
+}
+async function statEvent(env, type, ev, msgId) {
+  if (msgId) { const r = await env.DB.prepare('INSERT OR IGNORE INTO kick_seen VALUES (?, ?)').bind('m:' + msgId, Date.now()).run(); if (!r.meta || !r.meta.changes) return; }
+  if (type === 'livestream.status.updated') {
+    await kvSet(env, 'live', ev.is_live ? '1' : '0');
+    await log(env.DB, 'kick-live', '', '', { live: !!ev.is_live, title: ev.title });
+    return;
+  }
+  if (type === 'chat.message.sent') {
+    if ((await kvGet(env, 'live')) === '0') return;            // only while live
+    const user = lbName(ev.sender && ev.sender.username);
+    if (!user || normUser(user) === normUser(env.OWNER_SLUG || 'krav0n')) return;
+    const now = Date.now();
+    const prev = await env.DB.prepare('SELECT t FROM lb_seen WHERE user = ?').bind(user.toLowerCase()).first();
+    const gap = prev ? now - prev.t : 0;
+    const add = prev && gap < 10 * 60e3 ? Math.min(gap, 5 * 60e3) : 60e3;
+    await env.DB.prepare('INSERT OR REPLACE INTO lb_seen VALUES (?, ?)').bind(user.toLowerCase(), now).run();
+    await lbAdd(env, user, 'watch', add / 1000);                 // seconds
+    return;
+  }
+  if (type === 'channel.subscription.gifts') {
+    const g = ev.gifter || {};
+    if (g.is_anonymous || !g.username) return;
+    await lbAdd(env, g.username, 'gifted', Array.isArray(ev.giftees) ? ev.giftees.length : 1);
+    return;
+  }
+  if (type === 'kicks.gifted') {
+    const u = ev.sender && ev.sender.username, amt = Number(ev.gift && ev.gift.amount) || 0;
+    await lbAdd(env, u, 'kicks', amt);
+    await log(env.DB, 'kick-kicks', '', u, { amount: amt });
+  }
+}
+async function leaderboard(env) {
+  await kv(env);
+  const today = dayOf(Date.now());
+  const boards = {};
+  for (const col of ['watch', 'gifted', 'kicks']) {
+    boards[col] = {};
+    for (const [p, from] of [['week', today - 6], ['month', today - 29], ['all', 0]]) {
+      const r = await env.DB.prepare(`SELECT user, SUM(${col}) AS value FROM lb WHERE day >= ? GROUP BY lower(user) HAVING value > 0 ORDER BY value DESC LIMIT 10`).bind(from).all();
+      boards[col][p] = (r.results || []).map(x => ({ user: x.user, value: x.value }));
+    }
+  }
+  const connected = !!(await kvGet(env, 'broadcaster'));
+  return { connected, live: (await kvGet(env, 'live')) === '1', updated_at: Date.now(), tracking_since: Number(await kvGet(env, 'tracking_since')) || null, boards };
+}
+async function liveStatus(env) {
+  await kv(env);
+  return { connected: !!(await kvGet(env, 'broadcaster')), live: (await kvGet(env, 'live')) === '1' };
 }
 
 async function kickStatus(env, url) {
@@ -577,6 +650,8 @@ export default {
       if (path === '/auth/kick/owner') return await kickStart(env, url, true);
       if (path === '/kick/webhook' && request.method === 'POST') return await kickWebhook(env, request, ctx);
       if (path === '/kick/status') return await kickStatus(env, url);
+      if (path === '/api/leaderboard') return json(await leaderboard(env));
+      if (path === '/api/status') return json(await liveStatus(env));
       if (path === '/auth/kick/callback') return await kickCallback(env, request, url);
       if (path === '/api/pet' && request.method === 'POST') {
         const body = await request.json().catch(() => ({}));

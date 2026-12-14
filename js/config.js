@@ -1,5 +1,5 @@
 window.KRAV0N_CONFIG = {
-  apiBase: '',
+  apiBase: 'https://krav0n-pets.tr1xergggg.workers.dev',
 
   /* Kick channel (emotes are loaded from here automatically) */
   kickSlug: 'krav0n',
@@ -12,10 +12,10 @@ window.KRAV0N_CONFIG = {
   },
 
   /* Group canvas server (Cloudflare Worker, code kept on the PC). Empty = group canvas shows "not connected yet" */
-  canvasApi: '',
+  canvasApi: 'https://krav0n-canvas.tr1xergggg.workers.dev',
 
   /* Pets server (Cloudflare Worker "krav0n-pets", code in pets-worker/). Empty = pets page shows "coming soon" */
-  petsApi: '',
+  petsApi: 'https://krav0n-pets.tr1xergggg.workers.dev',
   petPrice: 1000,                 // Kick channel points — only shown on the page; the real price is set in the Kick reward
   canvasPricePersonal: 650,
   canvasPriceAll: 1250,
