@@ -184,9 +184,26 @@ export default {
    - /stream/ws?role=panel&key=ADMIN   → the control panel (TTS users, mods, tests)
    ═════════════════════════════════════════════════════════════════════════ */
 const EDGE_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+/* Voices that can read Hebrew. avri / hila are the Hebrew voices; the "Multilingual" ones are newer,
+   more natural voices that speak Hebrew too (with a slight accent). Choose with the Worker variables
+   TTS_MALE / TTS_FEMALE (e.g. TTS_MALE = andrew). Listen first: /stream/sample?v=andrew            */
+const VOICE_OPTIONS = {
+  avri: ['he-IL', 'AvriNeural', 'male'], hila: ['he-IL', 'HilaNeural', 'female'],
+  andrew: ['en-US', 'AndrewMultilingualNeural', 'male'], brian: ['en-US', 'BrianMultilingualNeural', 'male'],
+  william: ['en-AU', 'WilliamMultilingualNeural', 'male'], florian: ['de-DE', 'FlorianMultilingualNeural', 'male'],
+  remy: ['fr-FR', 'RemyMultilingualNeural', 'male'], giuseppe: ['it-IT', 'GiuseppeMultilingualNeural', 'male'],
+  ava: ['en-US', 'AvaMultilingualNeural', 'female'], emma: ['en-US', 'EmmaMultilingualNeural', 'female'],
+  seraphina: ['de-DE', 'SeraphinaMultilingualNeural', 'female'], vivienne: ['fr-FR', 'VivienneMultilingualNeural', 'female'],
+  thalita: ['pt-BR', 'ThalitaMultilingualNeural', 'female']
+};
+const voiceFull = id => { const v = VOICE_OPTIONS[id] || VOICE_OPTIONS.avri; return 'Microsoft Server Speech Text to Speech Voice (' + v[0] + ', ' + v[1] + ')'; };
+function voiceIdFor(env, gender) {
+  const want = String((gender === 'female' ? env.TTS_FEMALE : env.TTS_MALE) || '').toLowerCase().trim();
+  return VOICE_OPTIONS[want] ? want : (gender === 'female' ? 'hila' : 'avri');
+}
 const EDGE_VOICES = {
-  male: 'Microsoft Server Speech Text to Speech Voice (he-IL, AvriNeural)',
-  female: 'Microsoft Server Speech Text to Speech Voice (he-IL, HilaNeural)'
+  male: voiceFull('avri'),
+  female: voiceFull('hila')
 };
 const TTS_MAX_CHARS = 300;
 const KICK_PUSHER_FALLBACK = { key: '34bf7a0ff419a2a775b9', cluster: 'us2' };
@@ -412,7 +429,7 @@ async function edgeTTS(text, voiceName, env) {
       '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"true","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\r\n');
     ws.send('X-RequestId:' + crypto.randomUUID().replace(/-/g, '') + '\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:' + stamp + 'Z\r\nPath:ssml\r\n\r\n' +
       "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><voice name='" + voiceName + "'>" +
-      "<prosody pitch='+0Hz' rate='+0%' volume='+0%'>" + xmlEscape(text) + '</prosody></voice></speak>');
+      "<prosody pitch='+0Hz' rate='+0%' volume='+0%'>" + (/Multilingual/.test(voiceName) ? "<lang xml:lang='he-IL'>" + xmlEscape(text) + '</lang>' : xmlEscape(text)) + '</prosody></voice></speak>');
   });
 }
 
@@ -451,12 +468,13 @@ async function handleStream(req, env, url, cors, ctx) {
     const text = cleanTtsText(url.searchParams.get('t'));
     if (!text) return json({ error: 'empty' }, 400, cors);
     const cache = caches.default;
-    const key = new Request('https://cache.krav0n/tts2/' + gender + '/' + (await sha256hex(text)));
+    const vid = voiceIdFor(env, gender);
+    const key = new Request('https://cache.krav0n/tts3/' + vid + '/' + (await sha256hex(text)));
     let hit = await cache.match(key);
     if (hit) return new Response(hit.body, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400', 'x-tts': hit.headers.get('x-tts') || 'edge', 'access-control-expose-headers': 'x-tts', ...cors } });
     if (!ttsRateOk(req)) return json({ error: 'too many' }, 429, cors);
     let audio = null, source = 'edge';
-    try { audio = await edgeTTS(text, EDGE_VOICES[gender], env); }
+    try { audio = await edgeTTS(text, voiceFull(vid), env); }
     catch (e) {
       console.log('edge tts failed:', e.message);
       source = 'google';
@@ -466,6 +484,21 @@ async function handleStream(req, env, url, cors, ctx) {
     const res = new Response(audio, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400', 'x-tts': source } });
     ctx.waitUntil(cache.put(key, res.clone()));
     return new Response(res.body, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400', 'x-tts': source, 'access-control-expose-headers': 'x-tts', ...cors } });
+  }
+
+  // Voice samples to choose from (fixed sentence, so it can't be used as a free TTS): /stream/sample?v=andrew
+  if (route === '/sample') {
+    const id = String(url.searchParams.get('v') || '').toLowerCase();
+    if (!VOICE_OPTIONS[id]) return json({ voices: Object.keys(VOICE_OPTIONS), male: voiceIdFor(env, 'male'), female: voiceIdFor(env, 'female') }, 200, cors);
+    const cache = caches.default, key = new Request('https://cache.krav0n/sample2/' + id);
+    const hit = await cache.match(key);
+    if (hit) return new Response(hit.body, { headers: { 'content-type': 'audio/mpeg', ...cors } });
+    let audio;
+    try { audio = await edgeTTS('היי חברים, ברוכים הבאים ללייב! תודה רבה על הסאב, אתם מדהימים. מה שלומכם היום?', voiceFull(id), env); }
+    catch (e) { return json({ error: e.message }, 502, cors); }
+    const res = new Response(audio, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400' } });
+    ctx.waitUntil(cache.put(key, res.clone()));
+    return new Response(res.body, { headers: { 'content-type': 'audio/mpeg', ...cors } });
   }
 
   // Quick health check of the voices (no secret needed, no audio returned): /stream/voice-check
