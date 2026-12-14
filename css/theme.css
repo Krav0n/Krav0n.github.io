@@ -382,7 +382,7 @@ body.access-no-animation .ocean__whale { display: none; }
 .accessibility-content { overflow-y: auto; overflow-x: hidden; flex: 1; padding: clamp(6px, 1.2vh, 15px) 16px clamp(8px, 1.5vh, 20px); }
 .accessibility-content::-webkit-scrollbar { width: 8px; }
 .accessibility-content::-webkit-scrollbar-thumb { background: #999; border-radius: 10px; }
-.accessibility-section-title { font-size: 13px; font-weight: bold; color: #666; margin: clamp(4px, 1vh, 12px) 4px clamp(4px, 0.8vh, 8px); text-align: right; }
+.accessibility-section-title { line-height: 1.2; font-size: 13px; font-weight: bold; color: #666; margin: clamp(4px, 1vh, 12px) 4px clamp(4px, 0.8vh, 8px); text-align: right; }
 .accessibility-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .accessibility-item { min-height: clamp(36px, 5.9vh, 52px); border: 0; border-radius: 10px; background: #f2f4fa; cursor: pointer; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; text-align: right; padding: 4px 10px; font-family: inherit; transition: background 0.15s, transform 0.15s; color: #333; }
 .accessibility-item:hover { background: #e9edfa; }
@@ -392,7 +392,7 @@ body.access-no-animation .ocean__whale { display: none; }
 .accessibility-label { font-size: 13.5px; color: #222; font-weight: 500; line-height: 1.2; }
 .accessibility-reset { width: 100%; height: clamp(38px, 5.5vh, 50px); margin-top: clamp(8px, 1.6vh, 18px); background: #fff; border: 2px solid #e0e3ea; border-radius: 10px; font-family: inherit; font-size: 16px; font-weight: bold; color: #222; cursor: pointer; }
 .accessibility-reset:hover { background: #f5f6f8; }
-.accessibility-statement { display: block; text-align: center; margin-top: clamp(6px, 1.2vh, 14px); margin-bottom: 2px; color: #555; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.accessibility-statement { line-height: 1.2; display: block; text-align: center; margin-top: clamp(6px, 1.2vh, 14px); margin-bottom: 2px; color: #555; font-size: 13px; text-decoration: underline; cursor: pointer; }
 
 body.access-large-text { font-size: 120% !important; }
 body.access-line-spacing * { line-height: 2 !important; }
