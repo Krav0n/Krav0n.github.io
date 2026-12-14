@@ -80,9 +80,14 @@
   function now() { return Date.now() + skew; }
   function req(path, body) {
     var opt = { cache: 'no-store', headers: { 'Accept': 'application/json' } };
-    if (body) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+    if (body) {
+      var kt = window.KAuth && window.KAuth.token();
+      if (kt && !body.kt) body.kt = kt;
+      opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body);
+    }
     return fetch(API + path, opt).then(function (r) { return r.json(); }).then(function (d) {
       if (d && d.now) skew = d.now - Date.now();
+      if (d && (d.error === 'LOGIN_REQUIRED' || d.error === 'WRONG_USER') && window.KAuth) window.KAuth.prompt(d.error, d.as);
       return d;
     });
   }

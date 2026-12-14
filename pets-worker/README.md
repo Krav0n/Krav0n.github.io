@@ -49,3 +49,9 @@
 | ניהול | `pets.html#admin`: רשימת כל החיות, מילוי והחייאה, מחיקה, חיה במתנה בלי נקודות, שינוי הגודל (השלב) של חיה, החלפת סוג החיה, ויומן פעולות. רק עם `ADMIN_KEY` |
 
 החשבון החינמי של D1 מספיק בשפע: עד 100 אלף כתיבות ביום.
+
+## Login with Kick (optional until AUTH_SECRET is set)
+Secrets (set them yourself in Cloudflare → Worker → Settings → Variables and Secrets):
+`KICK_CLIENT_ID`, `KICK_CLIENT_SECRET` (pets worker) and `AUTH_SECRET` (same long random value in the pets worker AND the canvas worker).
+Kick app redirect URI: `https://krav0n-pets.tr1xergggg.workers.dev/auth/kick/callback`, scope `user:read` only.
+Streamer.bot for the canvas shop: `.../api/redeem?key=KEY&type=personal&minutes=30&user=%user%` (no code needed once the viewer logged in; time bought earlier is kept for 14 days).

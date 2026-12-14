@@ -204,6 +204,83 @@ async function redeem(env, url) {
   return text('OK');
 }
 
+
+/* ───────────────────────── Login with Kick ─────────────────────────
+   OAuth 2.1 + PKCE, only the "user:read" scope (public name + id, never the e-mail).
+   Secrets (Cloudflare → Worker → Settings → Variables and Secrets):
+     KICK_CLIENT_ID, KICK_CLIENT_SECRET   from kick.com/settings/developer
+     AUTH_SECRET                          long random text; the canvas worker needs the SAME value
+   The Kick access token is used once to read the user name and is thrown away.
+   The site gets its own signed token (name + expiry), valid 30 days.                          */
+const SITE = env => String(env.SITE_URL || 'https://krav0n.github.io').replace(/\/+$/, '');
+const RETURN_PAGES = { pets: '/pets.html', canvas: '/canvas.html' };
+const b64u = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const enc = t => new TextEncoder().encode(t);
+async function hmac(secret, msg) {
+  const k = await crypto.subtle.importKey('raw', enc(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64u(await crypto.subtle.sign('HMAC', k, enc(msg)));
+}
+const normUser = u => String(u || '').toLowerCase().replace(/[^a-z0-9]/g, '');   // "Krav0n_5" and "krav0n-5" are the same person
+async function signToken(env, name, id) {
+  const body = b64u(enc(JSON.stringify({ u: name, i: String(id || ''), e: Date.now() + 30 * 24 * 3600e3 })));
+  return 'k1.' + body + '.' + await hmac(env.AUTH_SECRET, 'k1.' + body);
+}
+async function verifyToken(env, tok) {
+  if (!env.AUTH_SECRET) return null;
+  const m = /^k1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(tok || ''));
+  if (!m || !safeEq(m[2], await hmac(env.AUTH_SECRET, 'k1.' + m[1]))) return null;
+  try { const d = JSON.parse(new TextDecoder().decode(unb64u(m[1]))); return d.e > Date.now() && d.u ? d : null; } catch (e) { return null; }
+}
+const getCookie = (req, k) => { const m = new RegExp('(?:^|; )' + k + '=([^;]*)').exec(req.headers.get('Cookie') || ''); return m ? m[1] : ''; };
+const redirect = (to, cookies) => { const h = new Headers({ Location: to, 'Cache-Control': 'no-store' }); (cookies || []).forEach(c => h.append('Set-Cookie', c)); return new Response(null, { status: 302, headers: h }); };
+const COOKIE = (v, age) => 'kauth=' + v + '; Path=/auth; Max-Age=' + age + '; HttpOnly; Secure; SameSite=Lax';
+
+async function kickStart(env, url) {
+  if (!env.KICK_CLIENT_ID || !env.AUTH_SECRET) return text('LOGIN_NOT_CONFIGURED', 503);
+  const page = RETURN_PAGES[url.searchParams.get('return')] ? url.searchParams.get('return') : 'pets';
+  const verifier = b64u(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64u(await crypto.subtle.digest('SHA-256', enc(verifier)));
+  const state = b64u(crypto.getRandomValues(new Uint8Array(18)));
+  const pack = b64u(enc(JSON.stringify({ v: verifier, s: state, p: page, e: Date.now() + 10 * 60e3 })));
+  const cookie = pack + '.' + await hmac(env.AUTH_SECRET, 'kauth.' + pack);
+  const q = new URLSearchParams({ response_type: 'code', client_id: env.KICK_CLIENT_ID, redirect_uri: url.origin + '/auth/kick/callback', scope: 'user:read', state, code_challenge: challenge, code_challenge_method: 'S256' });
+  return redirect('https://id.kick.com/oauth/authorize?' + q, [COOKIE(cookie, 600)]);
+}
+async function kickCallback(env, req, url) {
+  const clear = [COOKIE('', 0)];
+  const back = (page, tail) => redirect(SITE(env) + RETURN_PAGES[page || 'pets'] + '#' + tail, clear);
+  const raw = getCookie(req, 'kauth'), dot = raw.lastIndexOf('.');
+  if (!env.KICK_CLIENT_ID || !env.KICK_CLIENT_SECRET || !env.AUTH_SECRET || dot < 1) return back('pets', 'kerr=state');
+  const pack = raw.slice(0, dot);
+  if (!safeEq(raw.slice(dot + 1), await hmac(env.AUTH_SECRET, 'kauth.' + pack))) return back('pets', 'kerr=state');
+  let c; try { c = JSON.parse(new TextDecoder().decode(unb64u(pack))); } catch (e) { return back('pets', 'kerr=state'); }
+  if (c.e < Date.now() || !safeEq(c.s, url.searchParams.get('state'))) return back(c.p, 'kerr=state');
+  const code = url.searchParams.get('code');
+  if (!code) return back(c.p, 'kerr=denied');
+  const tr = await fetch('https://id.kick.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: env.KICK_CLIENT_ID, client_secret: env.KICK_CLIENT_SECRET, redirect_uri: url.origin + '/auth/kick/callback', code_verifier: c.v }) });
+  const tj = await tr.json().catch(() => ({}));
+  if (!tr.ok || !tj.access_token) return back(c.p, 'kerr=token');
+  const ur = await fetch('https://api.kick.com/public/v1/users', { headers: { Authorization: 'Bearer ' + tj.access_token } });
+  const uj = await ur.json().catch(() => ({}));
+  const u = Array.isArray(uj.data) ? uj.data[0] : uj.data;      // the Kick token ends here: it is not stored anywhere
+  const name = u && (u.name || u.username);
+  if (!ur.ok || !name) return back(c.p, 'kerr=user');
+  return back(c.p, 'kt=' + await signToken(env, String(name).slice(0, 40), u.user_id || u.id));
+}
+/* Only the Kick account that bought a pet may use it (switched on once AUTH_SECRET is set). */
+async function loginGate(env, body) {
+  if (!env.AUTH_SECRET) return null;
+  const code = normCode(body.code);
+  if (!CODE_RE.test(code)) return null;
+  const p = await getPet(env.DB, code);
+  if (!p || p.status === 'open' || !p.owner) return null;
+  const t = await verifyToken(env, body.kt);
+  if (!t) return json({ error: 'LOGIN_REQUIRED' }, 401);
+  if (normUser(t.u) !== normUser(p.owner)) return json({ error: 'WRONG_USER', as: t.u }, 403);
+  return null;
+}
+
 async function getState(env, code, secret) {
   const a = await auth(env, code, secret);
   if (a.error) return { error: a.error };
@@ -407,16 +484,19 @@ export default {
       await init(env.DB);
       const path = url.pathname.replace(/\/+$/, '');
       if (path === '/api/redeem') return await redeem(env, url);
+      if (path === '/auth/kick/start') return await kickStart(env, url);
+      if (path === '/auth/kick/callback') return await kickCallback(env, request, url);
       if (path === '/api/pet' && request.method === 'POST') {
         const body = await request.json().catch(() => ({}));
+        const lg = await loginGate(env, body); if (lg) return lg;
         const st = await getState(env, normCode(body.code), body.secret); delete st._p;
         return json({ ...st, now: Date.now() }, st.error ? 403 : 200);
       }
       if (path === '/api/register' && request.method === 'POST') return await register(env, await request.json().catch(() => ({})));
-      if (path === '/api/link' && request.method === 'POST') return await link(env, await request.json().catch(() => ({})));
+      if (path === '/api/link' && request.method === 'POST') { const body = await request.json().catch(() => ({})); const lg = await loginGate(env, body); if (lg) return lg; return await link(env, body); }
       if (path === '/api/join' && request.method === 'POST') return await join(env, await request.json().catch(() => ({})));
-      if (path === '/api/adopt' && request.method === 'POST') return await adopt(env, await request.json().catch(() => ({})));
-      if (path === '/api/act' && request.method === 'POST') return await act(env, await request.json().catch(() => ({})));
+      if (path === '/api/adopt' && request.method === 'POST') { const body = await request.json().catch(() => ({})); const lg = await loginGate(env, body); if (lg) return lg; return await adopt(env, body); }
+      if (path === '/api/act' && request.method === 'POST') { const body = await request.json().catch(() => ({})); const lg = await loginGate(env, body); if (lg) return lg; return await act(env, body); }
       if (path === '/api/aquarium') return await aquarium(env);
       if (path === '/api/admin') return await admin(env, request, url);
       if (path === '' || path === '/api/health') return json({ ok: true, service: 'krav0n-pets' });

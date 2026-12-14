@@ -357,6 +357,7 @@
     var t = doc.querySelector('.cv-tab[data-view="personal"]'); if (t) t.click();
   });
   function askName() {
+    if (window.KAuth && window.KAuth.token()) return;   // Kick login gives the name automatically
     nameInput.value = serverKnowsMe ? myName : '';
     nameRules.checked = false;
     nameErr.hidden = true;
@@ -401,7 +402,7 @@
       wsOpen = true; retry = 0;
       setConn('on', 'מחובר');
       if (adminKey) send({ t: 'auth', key: adminKey });
-      send(myName ? { t: 'hello', uid: uid, name: myName } : { t: 'hello', uid: uid });
+      send(Object.assign(myName ? { t: 'hello', uid: uid, name: myName } : { t: 'hello', uid: uid }, window.KAuth && window.KAuth.token() ? { kt: window.KAuth.token() } : {}));
       updateCooldown();
     };
     ws.onmessage = function (ev) {
@@ -440,6 +441,7 @@
         for (var k = 0; k < m.d.length; k += 2) putPx(m.d[k], m.d[k + 1], true);
         offCtx.putImageData(img, 0, 0); draw();
         break;
+      case 'login': if (window.KAuth) window.KAuth.prompt('LOGIN_REQUIRED'); break;
       case 'online': $('gOnline').textContent = String(m.n); break;
       case 'name':
         if (m.ok) {
