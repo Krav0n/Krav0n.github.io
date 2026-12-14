@@ -213,7 +213,7 @@ async function redeem(env, url) {
    The Kick access token is used once to read the user name and is thrown away.
    The site gets its own signed token (name + expiry), valid 30 days.                          */
 const SITE = env => String(env.SITE_URL || 'https://krav0n.github.io').replace(/\/+$/, '');
-const RETURN_PAGES = { pets: '/pets.html', canvas: '/canvas.html' };
+const RETURN_PAGES = { pets: '/pets.html', canvas: '/canvas.html', home: '/' };
 const b64u = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const enc = t => new TextEncoder().encode(t);
