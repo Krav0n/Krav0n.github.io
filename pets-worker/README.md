@@ -57,3 +57,23 @@ Kick app redirect URI: `https://krav0n-pets.tr1xergggg.workers.dev/auth/kick/cal
 Streamer.bot for the canvas shop: `.../api/redeem?key=KEY&type=personal&minutes=30&user=%user%` (no code needed once the viewer logged in; time bought earlier is kept for 14 days).
 
 **No codes any more.** Pets belong to the Kick account that logs in. Streamer.bot: `/api/redeem?key=BOT_KEY&user=%user%` (nothing else).
+
+## חיבור ישיר לקיק, בלי Streamer.bot (עובד גם כשהמחשב כבוי)
+
+קיק שולח כל קנייה בחנות הנקודות ישר לשרת הזה. השרת נותן ביצה על **"גדלו את החיה!"**, ומעביר את פרסי הקנבס (ציור אישי / פתוח לכולם) לשרת הקנבס.
+אם לצופה כבר יש חיה, השרת מנסה להחזיר לו את הנקודות. זה עובד רק אם בפרס בקיק **לא** מסומן "דילוג על תור הבקשות".
+
+1. **עדכון הקוד:** מדביקים את `src/index.js` החדש ב-Worker ‏`krav0n-pets` ולוחצים Deploy.
+2. **חיבור לשרת הקנבס:** ב-Worker ‏`krav0n-pets` נכנסים ל-**Settings → Bindings → Add → Service binding**.
+   Variable name: `CANVAS`. Service: `krav0n-canvas`.
+3. **מפתח הקנבס:** ב-**Settings → Variables and Secrets** מוסיפים Secret בשם `CANVAS_BOT_KEY`.
+   הערך הוא מה שמופיע אחרי `key=` בכתובות של Streamer.bot ב-`canvas.html#admin`.
+4. **בקיק:** ב-kick.com/settings/developer ← האפליקציה:
+   - מסמנים את ההרשאות `user:read`, `events:subscribe`, `channel:rewards:read`, `channel:rewards:write`.
+   - מפעילים **Webhooks** עם הכתובת `https://krav0n-pets.tr1xergggg.workers.dev/kick/webhook`.
+5. **הפעלה:** פותחים `https://krav0n-pets.tr1xergggg.workers.dev/auth/kick/owner?key=ADMIN_KEY` ומתחברים עם החשבון **krav0n**.
+   צריך להופיע "✅ מחובר!".
+6. **מכבים ב-Streamer.bot** את הפעולות של החיה ושל הקנבס. אחרת כל קנייה תיספר פעמיים.
+
+בדיקה: `https://krav0n-pets.tr1xergggg.workers.dev/kick/status?key=ADMIN_KEY` מראה את הקניות האחרונות שהגיעו מקיק.
+אם שם הפרס בקיק לא מכיל "קנבס" או "ציור", מוסיפים משתנים `CANVAS_PERSONAL_REWARD` / `CANVAS_ALL_REWARD` עם השם המדויק.

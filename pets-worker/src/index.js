@@ -170,18 +170,21 @@ async function redeem(env, url) {
   if (!safeEq(url.searchParams.get('key'), env.BOT_KEY)) return text('BAD_KEY', 403);
   const user = cleanUser(url.searchParams.get('user'));
   if (!user) return text('NO_USER', 400);
+  return text(await redeemPet(env, user));
+}
+async function redeemPet(env, user) {
   const now = Date.now();
   const p = await petOf(env, user);                 // one living pet per Kick user
   if (!p) {
     await env.DB.prepare("INSERT OR REPLACE INTO pets (code, owner, status, bought, lives) VALUES (?, ?, 'egg', ?, 1)").bind(await kid(user), user, now).run();
   } else {
     simulate(p, now);
-    if (p.status !== 'dead') { await savePet(env.DB, p); await log(env.DB, 'redeem-haspet', p.code, user); return text('HAS_PET'); }
+    if (p.status !== 'dead') { await savePet(env.DB, p); await log(env.DB, 'redeem-haspet', p.code, user); return 'HAS_PET'; }
     Object.assign(p, { owner: user, status: 'egg', bought: now, lives: (p.lives || 0) + 1 });   // the old pet died: new egg
     await savePet(env.DB, p);
   }
   await log(env.DB, 'redeem', '', user);
-  return text('OK');
+  return 'OK';
 }
 
 
@@ -193,7 +196,7 @@ async function redeem(env, url) {
    The Kick access token is used once to read the user name and is thrown away.
    The site gets its own signed token (name + expiry), valid 30 days.                          */
 const SITE = env => String(env.SITE_URL || 'https://krav0n.github.io').replace(/\/+$/, '');
-const RETURN_PAGES = { pets: '/pets.html', canvas: '/canvas.html', home: '/' };
+const RETURN_PAGES = { pets: '/pets.html', canvas: '/canvas.html', home: '/', owner: '/pets.html' };
 const b64u = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const enc = t => new TextEncoder().encode(t);
@@ -216,15 +219,16 @@ const getCookie = (req, k) => { const m = new RegExp('(?:^|; )' + k + '=([^;]*)'
 const redirect = (to, cookies) => { const h = new Headers({ Location: to, 'Cache-Control': 'no-store' }); (cookies || []).forEach(c => h.append('Set-Cookie', c)); return new Response(null, { status: 302, headers: h }); };
 const COOKIE = (v, age) => 'kauth=' + v + '; Path=/auth; Max-Age=' + age + '; HttpOnly; Secure; SameSite=Lax';
 
-async function kickStart(env, url) {
+async function kickStart(env, url, owner) {
   if (!env.KICK_CLIENT_ID || !env.AUTH_SECRET) return text('LOGIN_NOT_CONFIGURED', 503);
-  const page = RETURN_PAGES[url.searchParams.get('return')] ? url.searchParams.get('return') : 'pets';
+  if (owner && !safeEq(url.searchParams.get('key'), env.ADMIN_KEY)) return text('BAD_KEY', 403);
+  const page = owner ? 'owner' : RETURN_PAGES[url.searchParams.get('return')] ? url.searchParams.get('return') : 'pets';
   const verifier = b64u(crypto.getRandomValues(new Uint8Array(48)));
   const challenge = b64u(await crypto.subtle.digest('SHA-256', enc(verifier)));
   const state = b64u(crypto.getRandomValues(new Uint8Array(18)));
   const pack = b64u(enc(JSON.stringify({ v: verifier, s: state, p: page, e: Date.now() + 10 * 60e3 })));
   const cookie = pack + '.' + await hmac(env.AUTH_SECRET, 'kauth.' + pack);
-  const q = new URLSearchParams({ response_type: 'code', client_id: env.KICK_CLIENT_ID, redirect_uri: url.origin + '/auth/kick/callback', scope: 'user:read', state, code_challenge: challenge, code_challenge_method: 'S256' });
+  const q = new URLSearchParams({ response_type: 'code', client_id: env.KICK_CLIENT_ID, redirect_uri: url.origin + '/auth/kick/callback', scope: owner ? OWNER_SCOPES : 'user:read', state, code_challenge: challenge, code_challenge_method: 'S256' });
   return redirect('https://id.kick.com/oauth/authorize?' + q, [COOKIE(cookie, 600)]);
 }
 async function kickCallback(env, req, url) {
@@ -240,6 +244,7 @@ async function kickCallback(env, req, url) {
   if (!code) return back(c.p, 'kerr=denied');
   const tr = await fetch('https://id.kick.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: env.KICK_CLIENT_ID, client_secret: env.KICK_CLIENT_SECRET, redirect_uri: url.origin + '/auth/kick/callback', code_verifier: c.v }) });
   const tj = await tr.json().catch(() => ({}));
+  if (c.p === 'owner') return await ownerConnected(env, tr.ok ? tj : {});
   if (!tr.ok || !tj.access_token) return back(c.p, 'kerr=token');
   const ur = await fetch('https://api.kick.com/public/v1/users', { headers: { Authorization: 'Bearer ' + tj.access_token } });
   const uj = await ur.json().catch(() => ({}));
@@ -400,8 +405,166 @@ async function admin(env, request, url) {
   return json({ error: 'BAD_ACTION' }, 400);
 }
 
+/* ═══════════════════ Kick webhooks — no Streamer.bot needed ═══════════════════
+   Kick sends every channel-points purchase straight to this worker, 24/7,
+   even when the PC is off. The worker then:
+     • pet reward  ("גדלו את החיה!")     → gives the buyer an egg (same as /api/redeem)
+     • canvas rewards (personal / all)   → forwards to the canvas worker's /api/redeem
+   One-time setup (see README):
+     1. kick.com/settings/developer → the app → turn on Webhooks,
+        URL = https://<this worker>/kick/webhook, and allow the scopes below.
+     2. Open https://<this worker>/auth/kick/owner?key=ADMIN_KEY and log in as krav0n.
+        That subscribes the channel to purchases and keeps a token for refunds.
+   Optional secrets/vars:
+     CANVAS_BOT_KEY       the canvas worker's shop key (canvas.html#admin shows it in the URLs)
+     CANVAS binding       Service binding to the "krav0n-canvas" worker (needed: a worker
+                          can't reach another workers.dev worker of the same account by URL)
+     PET_REWARD, CANVAS_PERSONAL_REWARD, CANVAS_ALL_REWARD   exact Kick reward titles
+     CANVAS_MINUTES       default 20
+     OWNER_SLUG           default "krav0n"                                              */
+const OWNER_SCOPES = 'user:read events:subscribe channel:rewards:read channel:rewards:write';
+const KICK_API = 'https://api.kick.com/public/v1';
+const EVENT_NAME = 'channel.reward.redemption.updated';
+
+async function kv(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS kick_kv (k TEXT PRIMARY KEY, v TEXT)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS kick_seen (id TEXT PRIMARY KEY, t INTEGER)').run();
+}
+const kvGet = async (env, k) => { const r = await env.DB.prepare('SELECT v FROM kick_kv WHERE k = ?').bind(k).first(); return r ? r.v : ''; };
+const kvSet = (env, k, v) => env.DB.prepare('INSERT OR REPLACE INTO kick_kv VALUES (?, ?)').bind(k, String(v)).run();
+
+const page = (title, lines, ok) => new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' + title + '</title>' +
+  '<body dir="rtl" style="font-family:system-ui;background:#06121f;color:#dbeeff;padding:28px;line-height:1.7"><h2 style="color:' + (ok ? '#4fd1ff' : '#ff7a7a') + '">' + title + '</h2>' +
+  lines.map(l => '<p>' + l + '</p>').join('') + '</body>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+
+async function saveTokens(env, tj) {
+  await kvSet(env, 'access', tj.access_token);
+  if (tj.refresh_token) await kvSet(env, 'refresh', tj.refresh_token);
+  await kvSet(env, 'expires', Date.now() + (Number(tj.expires_in) || 3600) * 1000 - 60e3);
+}
+async function ownerToken(env) {
+  await kv(env);
+  if (Number(await kvGet(env, 'expires')) > Date.now()) return await kvGet(env, 'access');
+  const refresh = await kvGet(env, 'refresh');
+  if (!refresh) return '';
+  const tr = await fetch('https://id.kick.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh, client_id: env.KICK_CLIENT_ID, client_secret: env.KICK_CLIENT_SECRET }) });
+  const tj = await tr.json().catch(() => ({}));
+  if (!tr.ok || !tj.access_token) return '';
+  await saveTokens(env, tj);
+  return tj.access_token;
+}
+
+async function ownerConnected(env, tj) {
+  if (!tj.access_token) return page('החיבור נכשל', ['קיק לא החזיר הרשאה. ודא שבאפליקציה ב-kick.com/settings/developer מסומנות ההרשאות: ' + OWNER_SCOPES], false);
+  const ur = await fetch(KICK_API + '/users', { headers: { Authorization: 'Bearer ' + tj.access_token } });
+  const uj = await ur.json().catch(() => ({}));
+  const u = Array.isArray(uj.data) ? uj.data[0] : uj.data;
+  const name = u && (u.name || u.username), id = u && (u.user_id || u.id);
+  const ownerSlug = env.OWNER_SLUG || 'krav0n';
+  if (!name || normUser(name) !== normUser(ownerSlug)) return page('חשבון לא נכון', ['התחברת בתור ' + cleanName(name || '?') + '. צריך להתחבר עם החשבון ' + ownerSlug + '.'], false);
+  await kv(env);
+  await saveTokens(env, tj);
+  await kvSet(env, 'broadcaster', id);
+  const sr = await fetch(KICK_API + '/events/subscriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + tj.access_token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ broadcaster_user_id: Number(id), events: [{ name: EVENT_NAME, version: 1 }], method: 'webhook' }) });
+  const sj = await sr.text();
+  await log(env.DB, 'kick-subscribe', '', name, { status: sr.status, body: sj.slice(0, 300) });
+  if (!sr.ok) return page('ההרשמה לאירועים נכשלה', ['קיק החזיר: <code dir="ltr">' + sr.status + ' ' + sj.slice(0, 300).replace(/</g, '&lt;') + '</code>', 'ודא שב-kick.com/settings/developer ה-Webhooks מופעלים עם הכתובת /kick/webhook של השרת הזה.'], false);
+  return page('✅ מחובר!', ['מעכשיו כל קנייה בחנות הנקודות מגיעה ישר לשרת, גם כשהמחשב כבוי.', 'אפשר לכבות את הפעולות של הקנבס והחיות ב-Streamer.bot (אחרת כל קנייה תיספר פעמיים).', 'בדיקת מצב: <code dir="ltr">/kick/status?key=ADMIN_KEY</code>'], true);
+}
+
+/* Kick signs every webhook: RSA-SHA256 over "messageId.timestamp.body" */
+let kickKey = null;
+async function kickPublicKey() {
+  if (kickKey) return kickKey;
+  const r = await fetch(KICK_API + '/public-key');
+  const j = await r.json().catch(() => ({}));
+  const pem = (j.data && (j.data.public_key || j.data.publicKey)) || '';
+  const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), c => c.charCodeAt(0));
+  kickKey = await crypto.subtle.importKey('spki', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  return kickKey;
+}
+async function kickVerify(req, body) {
+  const id = req.headers.get('Kick-Event-Message-Id'), ts = req.headers.get('Kick-Event-Message-Timestamp'), sig = req.headers.get('Kick-Event-Signature');
+  if (!id || !ts || !sig) return false;
+  try {
+    const raw = Uint8Array.from(atob(sig), c => c.charCodeAt(0));
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', await kickPublicKey(), raw, enc(id + '.' + ts + '.' + body));
+  } catch (e) { return false; }
+}
+
+const norm = t => String(t || '').replace(/[\s!?.׳'"״\-_]/g, '').toLowerCase();
+function rewardKind(env, title) {
+  const t = norm(title);
+  if (t === norm(env.PET_REWARD || 'גדלו את החיה!')) return 'pet';
+  if (env.CANVAS_ALL_REWARD && t === norm(env.CANVAS_ALL_REWARD)) return 'all';
+  if (env.CANVAS_PERSONAL_REWARD && t === norm(env.CANVAS_PERSONAL_REWARD)) return 'personal';
+  if (/קנבס|ציור|canvas/i.test(title)) return /לכולם|כולם|everyone|all/i.test(title) ? 'all' : 'personal';
+  if (/חיה|pet/i.test(title)) return 'pet';
+  return '';
+}
+
+async function refund(env, redemptionId) {
+  const tok = await ownerToken(env);
+  if (!tok || !redemptionId) return 'NO_TOKEN';
+  const r = await fetch(KICK_API + '/channels/rewards/redemptions/reject', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: [String(redemptionId)] }) });
+  return r.status + ' ' + (await r.text()).slice(0, 200);
+}
+
+async function canvasRedeem(env, type, user) {
+  const q = new URLSearchParams({ key: env.CANVAS_BOT_KEY || '', type, minutes: String(env.CANVAS_MINUTES || 20), user });
+  const path = '/api/redeem?' + q;
+  const r = env.CANVAS ? await env.CANVAS.fetch('https://canvas' + path)
+    : await fetch(String(env.CANVAS_API || 'https://krav0n-canvas.tr1xergggg.workers.dev').replace(/\/+$/, '') + path);
+  return r.status + ' ' + (await r.text()).slice(0, 200);
+}
+
+async function handleRedemption(env, ev) {
+  const user = cleanUser(ev.redeemer && (ev.redeemer.username || ev.redeemer.channel_slug));
+  const title = ev.reward && ev.reward.title;
+  const kind = rewardKind(env, title);
+  const info = { reward: title, kind, status: ev.status, id: ev.id };
+  if (!user || !kind) { await log(env.DB, 'kick-ignored', '', user, info); return; }
+  if (kind === 'pet') {
+    const res = await redeemPet(env, user);
+    if (res === 'HAS_PET') info.refund = await refund(env, ev.id);
+    info.result = res;
+  } else {
+    info.result = await canvasRedeem(env, kind, user);
+  }
+  await log(env.DB, 'kick-' + kind, '', user, info);
+}
+
+async function kickWebhook(env, req, ctx) {
+  const body = await req.text();
+  if (!(await kickVerify(req, body))) return text('BAD_SIGNATURE', 401);
+  const type = req.headers.get('Kick-Event-Type');
+  if (type !== EVENT_NAME) return text('OK');
+  let ev; try { ev = JSON.parse(body); } catch (e) { return text('BAD_JSON', 400); }
+  if (ev.status === 'rejected') return text('OK');
+  await kv(env);
+  const id = String(ev.id || req.headers.get('Kick-Event-Message-Id'));
+  const seen = await env.DB.prepare('INSERT OR IGNORE INTO kick_seen VALUES (?, ?)').bind(id, Date.now()).run();
+  if (!seen.meta || !seen.meta.changes) return text('OK');              // pending → accepted sends a second event: count it once
+  const job = handleRedemption(env, ev).catch(e => log(env.DB, 'kick-error', '', '', { err: String(e && e.message || e) }));
+  if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+  return text('OK');
+}
+
+async function kickStatus(env, url) {
+  if (!safeEq(url.searchParams.get('key'), env.ADMIN_KEY)) return json({ error: 'BAD_KEY' }, 403);
+  await kv(env);
+  const tok = await ownerToken(env);
+  let subs = null;
+  if (tok) { const r = await fetch(KICK_API + '/events/subscriptions', { headers: { Authorization: 'Bearer ' + tok } }); subs = await r.json().catch(() => r.status); }
+  const lg = await env.DB.prepare("SELECT * FROM log WHERE action LIKE 'kick-%' ORDER BY t DESC LIMIT 30").all();
+  return json({ connected: !!tok, broadcaster: await kvGet(env, 'broadcaster'), canvasBinding: !!env.CANVAS, canvasKey: !!env.CANVAS_BOT_KEY, subscriptions: subs, recent: lg.results || [] });
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(request.url);
     try {
@@ -409,7 +572,10 @@ export default {
       await init(env.DB);
       const path = url.pathname.replace(/\/+$/, '');
       if (path === '/api/redeem') return await redeem(env, url);
-      if (path === '/auth/kick/start') return await kickStart(env, url);
+      if (path === '/auth/kick/start') return await kickStart(env, url, false);
+      if (path === '/auth/kick/owner') return await kickStart(env, url, true);
+      if (path === '/kick/webhook' && request.method === 'POST') return await kickWebhook(env, request, ctx);
+      if (path === '/kick/status') return await kickStatus(env, url);
       if (path === '/auth/kick/callback') return await kickCallback(env, request, url);
       if (path === '/api/pet' && request.method === 'POST') {
         const body = await request.json().catch(() => ({}));
