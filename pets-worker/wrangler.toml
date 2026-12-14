@@ -5,7 +5,7 @@ compatibility_date = "2026-11-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "krav0n-pets"
-database_id = "7b8ef034-03fe-4f53-ae2f-e3e0f0c09579"
+database_id = "ef8578b0-eee2-4ff9-be89-f798f5fbdf19"
 
 [[services]]
 binding = "CANVAS"
