@@ -229,7 +229,7 @@ async function kickStart(env, url, owner) {
   const pack = b64u(enc(JSON.stringify({ v: verifier, s: state, p: page, e: Date.now() + 10 * 60e3 })));
   const cookie = pack + '.' + await hmac(env.AUTH_SECRET, 'kauth.' + pack);
   const q = new URLSearchParams({ response_type: 'code', client_id: env.KICK_CLIENT_ID, redirect_uri: url.origin + '/auth/kick/callback', scope: owner ? OWNER_SCOPES : 'user:read', state, code_challenge: challenge, code_challenge_method: 'S256' });
-  return redirect('https://id.kick.com/oauth/authorize?' + q, [COOKIE(cookie, 600)]);
+  return redirect('https://id.kick.com/oauth/authorize?' + String(q).replace(/\+/g, '%20'), [COOKIE(cookie, 600)]);
 }
 async function kickCallback(env, req, url) {
   const clear = [COOKIE('', 0)];
