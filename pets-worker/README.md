@@ -55,3 +55,5 @@ Secrets (set them yourself in Cloudflare → Worker → Settings → Variables a
 `KICK_CLIENT_ID`, `KICK_CLIENT_SECRET` (pets worker) and `AUTH_SECRET` (same long random value in the pets worker AND the canvas worker).
 Kick app redirect URI: `https://krav0n-pets.tr1xergggg.workers.dev/auth/kick/callback`, scope `user:read` only.
 Streamer.bot for the canvas shop: `.../api/redeem?key=KEY&type=personal&minutes=30&user=%user%` (no code needed once the viewer logged in; time bought earlier is kept for 14 days).
+
+**No codes any more.** Pets belong to the Kick account that logs in. Streamer.bot: `/api/redeem?key=BOT_KEY&user=%user%` (nothing else).

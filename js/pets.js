@@ -1,9 +1,8 @@
 /* ════════════════════════════════════════════════════════════════════════
    Krav0n Pets — buy a sea pet with Kick channel points, raise it here
    Server: Cloudflare Worker "krav0n-pets" (code in pets-worker/). URL in js/config.js → petsApi
-   Flow:  every visitor gets a personal code (saved in this browser)
-          → buys the Kick reward and writes the code → Streamer.bot calls /api/redeem
-          → this page notices the egg → visitor picks an animal → cares for it
+   Flow:  visitor logs in with Kick (no codes) → buys the Kick reward → Streamer.bot calls /api/redeem?user=%user%
+          → the egg appears for that Kick account → visitor picks an animal → cares for it
    Admin: pets.html#admin with the ADMIN_KEY
    ════════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -41,10 +40,6 @@
   };
   var OXYGEN = { id: 'oxygen', label: 'זרם חמצן ובועות', icon: '🫧' };
   var MILK = { id: 'milk', label: 'חלב אם', icon: '🍼' };
-  var ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  var CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
-  var KEY = 'krav0n-pet-code', SKEY = 'krav0n-pet-secret';
-  var B62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
   var doc = document, app = doc.getElementById('petApp');
   var $ = function (id) { return doc.getElementById(id); };
@@ -53,27 +48,6 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function clamp(v) { return Math.max(0, Math.min(100, v)); }
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
-
-  /* ── personal code ─────────────────────────────────────────────────── */
-  function newCode() {
-    var out = '', b = new Uint8Array(6);
-    (window.crypto || window.msCrypto).getRandomValues(b);
-    for (var i = 0; i < 6; i++) out += ALPHA[b[i] % ALPHA.length];
-    return out;
-  }
-  /* code = public, typed into the Kick reward. secret = private, never shown, needed for every pet action */
-  function newSecret() {
-    var out = '', b = new Uint8Array(32);
-    (window.crypto || window.msCrypto).getRandomValues(b);
-    for (var i = 0; i < 32; i++) out += B62[b[i] % 62];
-    return out;
-  }
-  var code = '', secret = '';
-  try { code = localStorage.getItem(KEY) || ''; secret = localStorage.getItem(SKEY) || ''; } catch (e) {}
-  function saveIds() { try { localStorage.setItem(KEY, code); localStorage.setItem(SKEY, secret); } catch (e) {} }
-  if (!CODE_RE.test(code)) code = newCode();
-  if (!/^[A-Za-z0-9]{24,64}$/.test(secret)) secret = newSecret();
-  saveIds();
 
   /* ── server ────────────────────────────────────────────────────────── */
   var skew = 0;                       // server time − local time
@@ -178,13 +152,6 @@
   /* ── views ─────────────────────────────────────────────────────────── */
   var status = 'loading', pet = null, owner = '', pollT = 0, tickT = 0;
 
-  function codeChip(id) {
-    return '<button type="button" class="pt-code" id="' + id + '" title="העתקת הקוד" dir="ltr">' + code + ' <i class="fa-solid fa-copy" aria-hidden="true"></i></button>';
-  }
-  function wireCopy(id) {
-    var b = $(id); if (!b) return;
-    b.addEventListener('click', function () { copy(code).then(function (ok) { toast(ok ? 'הקוד הועתק: ' + code : 'הקוד שלך: ' + code); }); });
-  }
   var ADMIN_ONLY = ['whale'];                              // the whale is only handed out from the admin panel
   function pickable(s) { return ADMIN_ONLY.indexOf(s) < 0; }
   function previewRow() {
@@ -242,46 +209,28 @@
 
   function viewBuy(errMsg) {
     stopTick();
+    var me = window.KAuth && window.KAuth.name();
     setView(
       '<h2 class="pt-h2">🥚 אמצו חיה מהאוקיינוס</h2>' +
       '<p class="pt-help">כל צופה יכול לאמץ חיה אחת. היא שלכם לתמיד, כל עוד מטפלים בה 💙</p>' +
+      (me ? '<p class="pt-help">מחוברים כ-<b dir="ltr">' + esc(me) + '</b> 💚 החיה תיקשר אוטומטית לחשבון הקיק שלכם, בלי קודים.</p>' : '') +
       previewRow() +
-      '<h3 class="pt-h3">📋 איך מאמצים? 5 צעדים פשוטים</h3>' +
+      '<h3 class="pt-h3">📋 איך מאמצים? 4 צעדים פשוטים</h3>' +
       '<ol class="pt-guide">' +
-      '<li><span class="pt-num">1</span><div><b>מעתיקים את הקוד האישי שלכם</b><br>לחצו על הקוד כדי להעתיק אותו: ' + codeChip('ptCode') +
-      '<small>הקוד שמור בדפדפן הזה. תשאירו את הדף הזה פתוח.</small></div></li>' +
-      '<li><span class="pt-num">2</span><div><b>נכנסים לערוץ בקיק</b><br>פתחו את <a href="https://kick.com/' + esc(CFG.kickSlug || 'krav0n') + '" target="_blank" rel="noopener">kick.com/' + esc(CFG.kickSlug || 'krav0n') + '</a>. ' +
+      '<li><span class="pt-num">1</span><div><b>נכנסים לערוץ בקיק</b><br>פתחו את <a href="https://kick.com/' + esc(CFG.kickSlug || 'krav0n') + '" target="_blank" rel="noopener">kick.com/' + esc(CFG.kickSlug || 'krav0n') + '</a>. ' +
       'מתחת לצ\'אט לוחצים על <b>הנקודות של הערוץ</b> (הסמל עם המספר של הנקודות שלכם), ונפתחת חנות הנקודות.' +
       '<small>הנקודות נצברות לבד כשצופים בלייב.</small></div></li>' +
-      '<li><span class="pt-num">3</span><div><b>בוחרים את הפרס "' + esc(REWARD) + '"</b><br>הוא עולה <b>' + PRICE.toLocaleString('he-IL') + ' נקודות</b>.</div></li>' +
-      '<li><span class="pt-num">4</span><div><b>מדביקים את הקוד ולוחצים Redeem</b><br>בשדה <b>Enter your request</b> מדביקים את הקוד (Ctrl+V, או לחיצה ארוכה ← הדבקה בטלפון), בדיוק כמו שהוא, בלי שום מילה נוספת. ואז לוחצים <b>Redeem</b>.' +
-      '<div class="pt-kick" aria-hidden="true"><div class="pt-kick-top">' + esc(REWARD) + '</div><div class="pt-kick-card"><span>🎁</span><b>' + PRICE.toLocaleString('he-IL') + '</b></div>' +
-      '<div class="pt-kick-in" dir="ltr">' + code + '</div><div class="pt-kick-btn">Redeem</div></div></div></li>' +
-      '<li><span class="pt-num">5</span><div><b>חוזרים לדף הזה</b><br>תוך כמה שניות מופיעה כאן ביצה 🥚. בוחרים חיה, נותנים לה שם, וזהו! היא שלכם.</div></li>' +
+      '<li><span class="pt-num">2</span><div><b>בוחרים את הפרס "' + esc(REWARD) + '"</b><br>הוא עולה <b>' + PRICE.toLocaleString('he-IL') + ' נקודות</b>.</div></li>' +
+      '<li><span class="pt-num">3</span><div><b>לוחצים Redeem</b><br>לא צריך לכתוב כלום. הפרס נרשם על שם החשבון שלכם בקיק.</div></li>' +
+      '<li><span class="pt-num">4</span><div><b>חוזרים לדף הזה</b><br>תוך כמה שניות מופיעה כאן ביצה 🥚. בוחרים חיה, נותנים לה שם, וזהו! היא שלכם.</div></li>' +
       '</ol>' +
       '<p class="pt-wait"><span class="pt-dot"></span> מחכים לקנייה שלכם…</p>' +
       (errMsg ? '<p class="pt-err">' + esc(errMsg) + '</p>' : '') +
       '<details class="pt-other"><summary>שאלות נפוצות</summary><ul class="pt-tips">' +
-      '<li><b>קניתי ולא הופיעה ביצה.</b> ודאו שכתבתם בפרס רק את הקוד, בדיוק כמו בדף, ושאתם באותו דפדפן ובאותו מכשיר שבו מופיע הקוד. הקנייה עובדת בזמן שיש לייב. אם עדיין לא עבד, כתבו ל-Krav0n בצ\'אט והוא יסדר.</li>' +
+      '<li><b>קניתי ולא הופיעה ביצה.</b> ודאו שאתם מחוברים באתר עם אותו חשבון קיק שבו קניתם. הקנייה עובדת בזמן שיש לייב. אם עדיין לא עבד, כתבו ל-Krav0n בצ\'אט והוא יסדר.</li>' +
       '<li><b>אפשר לאמץ יותר מחיה אחת?</b> לא. לכל משתמש בקיק יש חיה אחת. אחרי שהיא מתה אפשר לאמץ חדשה.</li>' +
-      '<li><b>מישהו ראה את הקוד שלי, זה מסוכן?</b> 🔒 לא. הקוד משמש רק לקנייה. החיה מחוברת לדפדפן שלכם, ואף אחד אחר לא יכול לגעת בה.</li>' +
-      '<li><b>החלפתי מחשב או טלפון.</b> במכשיר הישן, בדף של החיה, לוחצים על "📱 פתיחה במכשיר אחר" ומקבלים קוד חד-פעמי. אותו כותבים במכשיר החדש, למטה בדף הזה.</li>' +
-      '</ul></details>' +
-      '<details class="pt-other"><summary>כבר יש לכם חיה במכשיר אחר?</summary>' +
-      '<p class="pt-help">במכשיר שבו החיה שלכם, לחצו למטה על <b>"📱 פתיחה במכשיר אחר"</b>. תקבלו קוד חד-פעמי לעשר דקות. כתבו אותו כאן:</p>' +
-      '<form class="pt-row" id="ptSwitch"><input class="pt-input" id="ptSwitchIn" maxlength="8" placeholder="קוד חד-פעמי" dir="ltr" autocomplete="off" spellcheck="false">' +
-      '<button class="pt-btn" type="submit">כניסה</button></form></details>', 'pt-buy');
-    wireCopy('ptCode');
-    $('ptSwitch').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var c = $('ptSwitchIn').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (!CODE_RE.test(c)) { toast('הקוד צריך להיות 6 אותיות ומספרים'); return; }
-      req('/api/join', { link: c }).then(function (d) {
-        if (!d || !d.ok) { toast('הקוד לא נכון או שפג תוקפו. צרו קוד חדש במכשיר השני'); return; }
-        code = d.code; secret = d.secret; saveIds(); status = 'loading';
-        toast('מחובר! טוען את החיה…'); load();
-      }).catch(function () { toast('אין חיבור לשרת'); });
-    });
+      '<li><b>איך אני ניגש לחיה ממכשיר אחר?</b> פשוט מתחברים באתר עם הקיק שלכם גם שם. אין קודים.</li>' +
+      '</ul></details>', 'pt-buy');
   }
 
   function viewChoose() {
@@ -313,7 +262,7 @@
     $('ptAdopt').addEventListener('submit', function (e) {
       e.preventDefault(); if (!chosen) return;
       var btn = $('ptAdoptBtn'); btn.disabled = true; btn.textContent = 'מאמצים…';
-      req('/api/adopt', { code: code, secret: secret, species: chosen, name: $('ptName').value }).then(function (d) {
+      req('/api/adopt', { species: chosen, name: $('ptName').value }).then(function (d) {
         if (d && d.ok) {
           status = 'alive'; pet = d.pet; owner = d.owner; viewPet(); loadAqua(); say(hello(), 4200); burst('🫧');
           if (app.getBoundingClientRect().top < 0) app.scrollIntoView({ block: 'start', behavior: 'smooth' });   // the new pet, not the bottom of the old list
@@ -330,9 +279,8 @@
       '<div class="pt-grave">' + ART.svg(pet.species, serverStage(pet), 'dead') + '</div>' +
       '<h2 class="pt-h2">🕯️ ' + esc(pet.name) + ' נפטר</h2>' +
       '<p class="pt-help">ה' + esc(ART.info[pet.species].he) + ' חי ' + ageText(Math.max(0, lived)) + ', אכל ' + pet.fed + ' ארוחות ושיחק ' + pet.games + ' משחקים. הוא נשאר בלי טיפול יותר מדי זמן.</p>' +
-      '<p class="pt-help">כדי לאמץ חיה חדשה, קנו שוב את <b>"' + esc(REWARD) + '"</b> בחנות הנקודות בקיק וכתבו את אותו הקוד: ' + codeChip('ptCode') + '</p>' +
+      '<p class="pt-help">כדי לאמץ חיה חדשה, קנו שוב את <b>"' + esc(REWARD) + '"</b> בחנות הנקודות בקיק ' + '</p>' +
       '<p class="pt-wait"><span class="pt-dot"></span> מחכים לקנייה…</p>', 'pt-dead');
-    wireCopy('ptCode');
   }
 
   /* ── the living pet ────────────────────────────────────────────────── */
@@ -389,8 +337,7 @@
       '<li>כל שעה של טיפול טוב מקדמת אותו ב-8 שלבים: התחלה (' + esc(ART.originHe(pet.species)) + ') ← תינוק (שעה) ← צעיר (יום) ← מתבגר (יומיים) ← בוגר (3 ימים) ← ותיק עם הילה (5 ימים) ← אגדי עם כתר (שבוע) ← מיתולוגי עם כתר כפול (שבועיים).</li>' +
       '<li>⚠️ אם השובע, השמחה או הניקיון מגיעים ל-0 הוא חולה. אם לא מטפלים בו תוך 48 שעות, הוא מת, וכדי לאמץ חיה חדשה צריך לקנות שוב את <b>"' + esc(REWARD) + '"</b> בחנות הנקודות בקיק.</li>' +
       '</ul></details>' +
-      '<div class="pt-device"><button class="pt-btn pt-btn--ghost pt-btn--sm" type="button" id="pLink">📱 פתיחה במכשיר אחר</button><span id="pLinkOut"></span></div>', 'pt-alive');
-    $('pLink').onclick = makeLink;
+      '', 'pt-alive');
     $('aFeed').onclick = feed; $('aPlay').onclick = play; $('aClean').onclick = toggleClean; $('aSleep').onclick = toggleSleep;
     $('pRename').onclick = rename;
     var tank = $('pTank'), down = false;
@@ -451,21 +398,6 @@
     renderDirt();
   }
 
-  var linkT = 0;
-  function makeLink() {
-    var out = $('pLinkOut'); out.textContent = 'יוצר קוד…';
-    req('/api/link', { code: code, secret: secret }).then(function (d) {
-      if (!d || !d.ok) { out.textContent = 'לא הצלחתי, נסו שוב'; return; }
-      clearInterval(linkT);
-      var upd = function () {
-        var left = d.exp - now(), m = Math.floor(left / 60e3), sec = Math.floor(left % 60e3 / 1e3);
-        if (left <= 0 || !$('pLinkOut')) { clearInterval(linkT); if ($('pLinkOut')) $('pLinkOut').textContent = 'פג התוקף. אפשר ליצור קוד חדש'; return; }
-        $('pLinkOut').innerHTML = 'במכשיר השני: "כבר יש לכם חיה במכשיר אחר?" ← <b class="pt-link" dir="ltr">' + d.link + '</b> · עוד ' + m + ':' + (sec < 10 ? '0' : '') + sec + ' · לשימוש אחד. אל תראו אותו לאף אחד';
-      };
-      upd(); linkT = setInterval(upd, 1000);
-    }).catch(function () { out.textContent = 'אין חיבור לשרת'; });
-  }
-
   function renderDirt() {
     var lay = $('pDirt'); if (!lay) return;
     var n = pet.asleep ? 0 : Math.min(7, Math.max(0, Math.floor((100 - pet.clean) / 14)));
@@ -492,7 +424,7 @@
   function act(a, extra) {
     if (busy) return Promise.resolve(null);
     busy = true; app.classList.add('busy');
-    var body = { code: code, secret: secret, a: a }; for (var k in extra || {}) body[k] = extra[k];
+    var body = { a: a }; for (var k in extra || {}) body[k] = extra[k];
     return req('/api/act', body).then(function (d) {
       busy = false; app.classList.remove('busy');
       if (d && d.pet) { pet = d.pet; if (pet.status !== 'alive') { status = pet.status; load(); return d; } }
@@ -625,8 +557,7 @@
 
   function load(quiet) {
     clearTimeout(pollT);
-    return req('/api/pet', { code: code, secret: secret }).then(function (d) {
-      if (d && d.error === 'BAD_SECRET') { code = newCode(); secret = newSecret(); saveIds(); return register().then(function () { return load(quiet); }); }
+    return req('/api/pet', {}).then(function (d) {
       if (!d || d.error) { if (!quiet) viewBuy(); startPoll(); return; }
       var prev = status;
       status = d.status; owner = d.owner || '';
@@ -684,8 +615,8 @@
         '<details class="pt-other" open><summary>הגדרת Streamer.bot</summary>' +
         '<p class="pt-help">ב-Kick צרו פרס <b>"' + esc(REWARD) + '"</b> ב-' + PRICE + ' נקודות, עם <b>בקשת טקסט מהצופה</b>. ב-Streamer.bot צרו פעולה (Action) עם טריגר <b>Kick → Channel Reward → Reward Redemption</b> לפרס הזה, ותת-פעולה <b>Core → Network → Fetch URL</b> עם הכתובת הזו, ושמירת התשובה במשתנה <b>petResult</b>:</p>' +
         '<span class="pt-url"><code id="admBot" dir="ltr">' + esc(d.botUrl) + '</code><button class="pt-btn pt-btn--ghost pt-btn--sm" type="button" id="admBotCopy">העתקה</button></span>' +
-        '<p class="pt-help">אחרי Fetch URL הוסיפו <b>If/Else</b> על <b>petResult</b>:<br>• מכיל <b>BAD_CODE</b> → <b>Kick → Send Message</b>: <code dir="rtl">@%user% הקוד לא נכון. את הקוד שלך תמצא בדף krav0n.github.io/pets.html</code><br>• מכיל <b>HAS_PET</b> → <code dir="rtl">@%user% כבר יש לך חיה! הנקודות יוחזרו</code> (ואז מחזירים לו את הנקודות בקיק)<br>• מכיל <b>OK</b> → <code dir="rtl">@%user% הביצה שלך מחכה לך באתר 🥚</code></p></details>' +
-        '<h3 class="pt-h3">🎁 חיה במתנה (בלי נקודות)</h3><form class="pt-row" id="admGive"><input class="pt-input" id="admGCode" placeholder="קוד" maxlength="8" dir="ltr"><input class="pt-input" id="admGUser" placeholder="שם בקיק" dir="ltr"><button class="pt-btn pt-btn--sm" type="submit">לתת</button></form>' +
+        '<p class="pt-help">אחרי Fetch URL הוסיפו <b>If/Else</b> על <b>petResult</b>:<br>• מכיל <b>HAS_PET</b> → <code dir="rtl">@%user% כבר יש לך חיה! הנקודות יוחזרו</code> (ואז מחזירים לו את הנקודות בקיק)<br>• מכיל <b>OK</b> → <code dir="rtl">@%user% הביצה שלך מחכה לך באתר 🥚</code></p></details>' +
+        '<h3 class="pt-h3">🎁 חיה במתנה (בלי נקודות)</h3><form class="pt-row" id="admGive"><input class="pt-input" id="admGUser" placeholder="שם בקיק" dir="ltr"><button class="pt-btn pt-btn--sm" type="submit">לתת</button></form>' +
         '<h3 class="pt-h3">🐾 כל החיות (' + d.pets.length + ')</h3><div class="pt-adm-list">' + (d.pets.map(function (p) {
           var stTxt = { alive: 'חי', egg: '🥚 מחכה לבחירה', dead: '🕯️ מת' }[p.status] || p.status;
           var st = p.species ? serverStage(p) : 0;
@@ -711,7 +642,7 @@
       $('admBotCopy').onclick = function () { copy(d.botUrl).then(function (ok) { toast(ok ? 'הכתובת הועתקה' : 'לא הצלחתי להעתיק'); }); };
       $('admGive').onsubmit = function (e) {
         e.preventDefault();
-        adminReq({ do: 'give', code: $('admGCode').value, user: $('admGUser').value }).then(function (r) { toast(r && r.ok ? 'החיה ניתנה 🎁' : 'לא הצלחתי: ' + (r && r.error)); adminLoad(); if (r && r.ok) load(true); });
+        adminReq({ do: 'give', user: $('admGUser').value }).then(function (r) { toast(r && r.ok ? 'החיה ניתנה 🎁' : 'לא הצלחתי: ' + (r && r.error)); adminLoad(); if (r && r.ok) load(true); });
       };
       box.querySelectorAll('[data-edit]').forEach(function (sel) {
         sel.onchange = function () {
@@ -744,13 +675,7 @@
   window.addEventListener('hashchange', adminView);
 
   /* ── start ─────────────────────────────────────────────────────────── */
-  function register(tries) {
-    tries = tries || 0;
-    return req('/api/register', { code: code, secret: secret }).then(function (d) {
-      if (d && d.error === 'TAKEN' && tries < 3) { code = newCode(); secret = newSecret(); saveIds(); return register(tries + 1); }
-    }).catch(function () {});
-  }
   if (!API) { viewOffline(); return; }
-  register().then(function () { load(); }); loadAqua(); adminView();
+  load(); loadAqua(); adminView();
   setInterval(function () { if (!doc.hidden) loadAqua(); }, 60e3);
 })();

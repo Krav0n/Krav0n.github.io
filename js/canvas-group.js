@@ -63,7 +63,7 @@
   var tool = 'paint';
   var imgPlace = null;
   var access = { gate: false, openUntil: 0, openBy: '' };   // Kick shop: canvas open for everyone
-  var myGrant = 0, myCode = '';                               // Kick shop: personal drawing time
+  var myGrant = 0;                               // Kick shop: personal drawing time
   var erasing = false;       // eraser = paint the pixel white
   var gridOn = lsGet('krav0n-canvas-ggrid') === '1';       // admin: picture waiting to be placed {w,h,x,y,data,canvas}
 
@@ -468,7 +468,6 @@
         break;
       case 'me':
         myStatus = m.status; if (m.next) nextAt = m.next;
-        if (m.code) myCode = m.code;
         myGrant = m.grant || 0;
         renderAccess();
         if (m.name) { myName = m.name; serverKnowsMe = true; lsSet('krav0n-canvas-name', myName); renderName(); if (!nameModal.hidden) nameModal.hidden = true; }
@@ -629,7 +628,7 @@
       return row;
     }));
     var base = API + '/api/redeem?key=' + shop.botKey;
-    $('gaUrlPersonal').textContent = base + '&type=personal&minutes=20&user=%user%&code=%rawInputUrlEncoded%';
+    $('gaUrlPersonal').textContent = base + '&type=personal&minutes=20&user=%user%';
     $('gaUrlAll').textContent = base + '&type=all&minutes=20&user=%user%';
     renderShopState();
   }
@@ -685,7 +684,7 @@
     var chip = statusChip(st, u); if (chip) top.appendChild(chip);
     card.appendChild(top);
     var meta = u.placed + ' פיקסלים · פעיל לאחרונה ' + fmtTime(u.last);
-    if (!isMod) meta += ' · קוד ' + (u.code || '—') + (u.grant > serverNow() ? ' · 🎨 גישה עד ' + fmtTime(u.grant) : '');
+    if (!isMod && u.grant > serverNow()) meta += ' · 🎨 גישה עד ' + fmtTime(u.grant);
     card.appendChild(el('div', 'mod-meta', meta));
 
     if (st) {
@@ -720,14 +719,12 @@
       rn.addEventListener('click', function () { var nn = prompt('כינוי חדש ל-' + u.name + ':', u.name); if (nn && nn.trim()) send({ t: 'a:rename', n: u.n, name: nn.trim() }); });
       var fr = el('button', 'mod-link', '🔓 שחרור השם'); fr.type = 'button';
       fr.addEventListener('click', function () { if (confirm('לשחרר את השם "' + u.name + '"? השם יתפנה לאחרים, והמשתמש יבחר כינוי חדש.')) send({ t: 'a:freeName', n: u.n }); });
-      var nc = el('button', 'mod-link', '🔑 קוד חנות חדש'); nc.type = 'button';
-      nc.addEventListener('click', function () { send({ t: 'a:newCode', n: u.n }); });
       var del = el('button', 'mod-link mod-link--danger', '🗑️ מחיקת משתמש'); del.type = 'button';
       del.addEventListener('click', function () {
         if (!confirm('למחוק את המשתמש "' + u.name + '" לגמרי? השם שלו יתפנה, והגישות שלו יימחקו.')) return;
         send({ t: 'a:deleteUser', n: u.n, erase: confirm('למחוק גם את כל הפיקסלים שהוא צייר?') });
       });
-      extra.appendChild(rn); extra.appendChild(fr); extra.appendChild(nc); extra.appendChild(del);
+      extra.appendChild(rn); extra.appendChild(fr); extra.appendChild(del);
     }
     card.appendChild(extra);
     return card;
@@ -869,21 +866,14 @@
     } else {
       cls = 'is-locked';
       html = '<span class="ga-ico">🔒</span><span class="g-access-text">הקנבס נעול. כדי לצייר, קנו בחנות הנקודות של <b>Krav0n</b> בקיק:' +
-        '<br>• <b>ציור אישי</b>: רק אתם מציירים 20 דקות. ' + (window.KAuth && window.KAuth.token()
-          ? 'קנו את הפרס ב-Kick — הזמן מתווסף אוטומטית לחשבון שלכם, בלי קוד.'
-          : 'כתבו בפרס את הקוד שלכם' + (myCode ? ': <button type="button" class="g-code" id="gCodeBtn" title="העתקת הקוד">' + myCode + '</button>' : ' (בחרו כינוי כדי לקבל קוד)')) +
+        '<br>• <b>ציור אישי</b>: רק אתם מציירים 20 דקות. קנו את הפרס ב-Kick, והזמן מתווסף אוטומטית לחשבון שלכם.' +
         '<br>• <b>קנבס פתוח לכולם</b>: כל הצופים מציירים 20 דקות</span>';
     }
-    var key = cls + '|' + (cls === 'is-locked' ? myCode : '');
+    var key = cls + '|';
     if (cls === 'is-locked' && key === accessKey) { /* nothing ticks while locked */ }
     else { accessBox.innerHTML = html; accessKey = key; }
     accessBox.className = 'g-access ' + cls;
     accessBox.hidden = !html;
-    var cb = $('gCodeBtn');
-    if (cb && !cb.dataset.wired) {
-      cb.dataset.wired = '1';
-      cb.addEventListener('click', function () { (window.krav0nCopy || function () { return Promise.resolve(false); })(myCode).then(function (ok) { toast(ok ? 'הקוד הועתק: ' + myCode : 'הקוד שלך: ' + myCode); }); });
-    }
   }
   function flashAccess() { if (!accessBox) return; accessBox.classList.remove('flash'); void accessBox.offsetWidth; accessBox.classList.add('flash'); }
   function escapeHtml(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }

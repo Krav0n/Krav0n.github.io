@@ -22,7 +22,6 @@ const RATE = {
 const STAGES = [0, 1, 24, 48, 72, 120, 168, 336];
 const STAGE_HE = ['התחלה', 'תינוק', 'צעיר', 'מתבגר', 'בוגר', 'ותיק', 'אגדי', 'מיתולוגי'];
 const DIE_AFTER = 48 * H;                 // hours with an empty bar (hunger / fun / clean) before it dies
-const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;           // no I, O, 0, 1
 const MAX_SIM = 8 * 24 * H;
 
 const clamp = v => Math.max(0, Math.min(100, v));
@@ -102,7 +101,6 @@ const CORS = {
 };
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS } });
 const text = (t, s = 200) => new Response(t, { status: s, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...CORS } });
-const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const cleanName = n => String(n || '').replace(/[<>"'`\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
 const cleanUser = u => String(u || '').replace(/[^\w.\-]/g, '').slice(0, 40);
 const safeEq = (a, b) => { a = String(a || ''); b = String(b || ''); if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
@@ -119,35 +117,28 @@ async function init(db) {
       fed INTEGER DEFAULT 0, games INTEGER DEFAULT 0, lastPlay INTEGER DEFAULT 0, lastAct INTEGER DEFAULT 0,
       died INTEGER DEFAULT 0, bought INTEGER, lives INTEGER DEFAULT 0, secret TEXT)`),
     db.prepare('CREATE INDEX IF NOT EXISTS pets_owner ON pets(owner)'),
-    db.prepare(`CREATE TABLE IF NOT EXISTS log (t INTEGER, action TEXT, code TEXT, owner TEXT, info TEXT)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS links (link TEXT PRIMARY KEY, code TEXT, secret TEXT, exp INTEGER)`)
+    db.prepare(`CREATE TABLE IF NOT EXISTS log (t INTEGER, action TEXT, code TEXT, owner TEXT, info TEXT)`)
   ]);
   try { await db.prepare('ALTER TABLE pets ADD COLUMN secret TEXT').run(); } catch (e) { /* already there */ }
   try { await db.prepare('ALTER TABLE pets ADD COLUMN god INTEGER DEFAULT 0').run(); } catch (e) { /* already there */ }
+  await db.prepare("DELETE FROM pets WHERE status = 'open'").run();   // codes are gone: unclaimed code rows are junk now
   ready = true;
 }
 async function sha(t) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(t)));
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
-const SECRET_RE = /^[A-Za-z0-9]{24,64}$/;
-function randomCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(6)); let o = ''; for (const x of b) o += A[x % A.length]; return o; }
 
-/* The 6-letter code is public (viewers type it in the Kick reward, so others may see it).
-   Only the browser that registered it holds the private secret; every pet action needs that secret. */
-async function auth(env, code, secret) {
-  if (!CODE_RE.test(code)) return { error: 'BAD_CODE' };
-  if (!SECRET_RE.test(String(secret || ''))) return { error: 'BAD_SECRET' };
-  const p = await getPet(env.DB, code);
-  if (!p || p.status === 'open') return { none: true, p };
-  const h = await sha(secret);
-  if (!p.secret) {                                  // pet from before secrets existed / given by admin: first owner device claims it
-    await env.DB.prepare('UPDATE pets SET secret = ? WHERE code = ? AND secret IS NULL').bind(h, code).run();
-    p.secret = h;
-  }
-  if (!safeEq(p.secret, h)) return { error: 'BAD_SECRET' };
-  return { p };
+/* A pet belongs to a Kick account: the name inside the signed login token decides which pet it is. */
+const kid = async user => 'K' + (await sha('kick|' + normUser(user))).slice(0, 15).toUpperCase();
+async function petOf(env, user) {
+  const r = await env.DB.prepare("SELECT * FROM pets WHERE owner != '' AND status != 'open'").all();
+  const mine = (r.results || []).filter(p => normUser(p.owner) === normUser(user));
+  mine.sort((a, b) => (a.status === 'dead') - (b.status === 'dead') || (b.bought || 0) - (a.bought || 0));
+  return mine[0] || null;
 }
+async function whoIs(env, body) { const t = await verifyToken(env, body && body.kt); return t ? String(t.u) : ''; }
+const needLogin = () => json({ error: 'LOGIN_REQUIRED' }, 401);
 
 const getPet = (db, code) => db.prepare('SELECT * FROM pets WHERE code = ?').bind(code).first();
 async function savePet(db, p) {
@@ -178,29 +169,18 @@ function hatch(p, species, name, now) {
 async function redeem(env, url) {
   if (!safeEq(url.searchParams.get('key'), env.BOT_KEY)) return text('BAD_KEY', 403);
   const user = cleanUser(url.searchParams.get('user'));
-  const code = normCode(url.searchParams.get('code'));
   if (!user) return text('NO_USER', 400);
-  if (!CODE_RE.test(code)) { await log(env.DB, 'redeem-badcode', code, user); return text('BAD_CODE'); }
   const now = Date.now();
-  // one living pet per Kick user
-  const owned = await env.DB.prepare("SELECT * FROM pets WHERE lower(owner) = lower(?) AND status != 'dead'").bind(user).all();
-  for (const o of owned.results || []) {
-    simulate(o, now); await savePet(env.DB, o);
-    if (o.status !== 'dead' && o.code !== code) { await log(env.DB, 'redeem-haspet', code, user); return text('HAS_PET'); }
-  }
-  let p = await getPet(env.DB, code);
-  if (!p) { await log(env.DB, 'redeem-unknown', code, user); return text('BAD_CODE'); }
-  if (p.status === 'open') {
-    Object.assign(p, { owner: user, status: 'egg', bought: now, lives: 1 });
-    await savePet(env.DB, p);
-  } else if (p) {
+  const p = await petOf(env, user);                 // one living pet per Kick user
+  if (!p) {
+    await env.DB.prepare("INSERT OR REPLACE INTO pets (code, owner, status, bought, lives) VALUES (?, ?, 'egg', ?, 1)").bind(await kid(user), user, now).run();
+  } else {
     simulate(p, now);
-    if (p.status !== 'dead') { await savePet(env.DB, p); await log(env.DB, 'redeem-haspet', code, user); return text('HAS_PET'); }
-    // the old pet died: same code gets a new egg
-    Object.assign(p, { owner: user, status: 'egg', bought: now, lives: (p.lives || 0) + 1 });
+    if (p.status !== 'dead') { await savePet(env.DB, p); await log(env.DB, 'redeem-haspet', p.code, user); return text('HAS_PET'); }
+    Object.assign(p, { owner: user, status: 'egg', bought: now, lives: (p.lives || 0) + 1 });   // the old pet died: new egg
     await savePet(env.DB, p);
   }
-  await log(env.DB, 'redeem', code, user);
+  await log(env.DB, 'redeem', '', user);
   return text('OK');
 }
 
@@ -269,34 +249,18 @@ async function kickCallback(env, req, url) {
   return back(c.p, 'kt=' + await signToken(env, String(name).slice(0, 40), u.user_id || u.id));
 }
 /* Only the Kick account that bought a pet may use it (switched on once AUTH_SECRET is set). */
-async function loginGate(env, body) {
-  if (!env.AUTH_SECRET) return null;
-  const code = normCode(body.code);
-  if (!CODE_RE.test(code)) return null;
-  const p = await getPet(env.DB, code);
-  if (!p || p.status === 'open' || !p.owner) return null;
-  const t = await verifyToken(env, body.kt);
-  if (!t) return json({ error: 'LOGIN_REQUIRED' }, 401);
-  if (normUser(t.u) !== normUser(p.owner)) return json({ error: 'WRONG_USER', as: t.u }, 403);
-  return null;
-}
-
-async function getState(env, code, secret) {
-  const a = await auth(env, code, secret);
-  if (a.error) return { error: a.error };
-  if (a.none) return { status: 'none' };
-  const p = a.p;
+async function getState(env, user) {
+  const p = await petOf(env, user);
+  if (!p) return { status: 'none', user };
   const was = p.status;
   simulate(p, Date.now());
   if (p.status !== was || p.status === 'alive') await savePet(env.DB, p);
   if (p.status === 'dead' && was === 'alive') await log(env.DB, 'died', p.code, p.owner, { name: p.name, species: p.species });
-  return { status: p.status, owner: p.owner, pet: p.status === 'egg' ? null : publicPet(p), _p: p };
+  return { status: p.status, owner: p.owner, user, pet: p.status === 'egg' ? null : publicPet(p), _p: p };
 }
 
-async function act(env, body) {
-  const code = normCode(body.code);
-  const st = await getState(env, code, body.secret);
-  if (st.error) return json({ error: st.error }, 403);
+async function act(env, user, body) {
+  const st = await getState(env, user);
   const p = st._p;
   if (!p || p.status !== 'alive') return json({ error: 'NO_PET', status: st.status });
   const now = Date.now(), a = String(body.a || '');
@@ -342,56 +306,16 @@ async function act(env, body) {
   return json({ ok: !msg, msg, pet: publicPet(p), now });
 }
 
-async function adopt(env, body) {
-  const code = normCode(body.code);
-  if (!CODE_RE.test(code)) return json({ error: 'BAD_CODE' }, 400);
+async function adopt(env, user, body) {
   if (!SPECIES.includes(body.species)) return json({ error: 'BAD_SPECIES' }, 400);
   if (ADMIN_ONLY.includes(body.species)) return json({ error: 'ADMIN_ONLY' }, 403);
-  const a = await auth(env, code, body.secret);
-  if (a.error) return json({ error: a.error }, 403);
-  const p = a.p;
+  const p = await petOf(env, user);
   if (!p || p.status !== 'egg') return json({ error: 'NO_EGG', status: p ? p.status : 'none' });
   const now = Date.now();
   hatch(p, body.species, body.name, now);
   await savePet(env.DB, p);
-  await log(env.DB, 'adopt', code, p.owner, { species: p.species, name: p.name, origin: originOf(p.species) });
+  await log(env.DB, 'adopt', p.code, p.owner, { species: p.species, name: p.name, origin: originOf(p.species) });
   return json({ ok: true, status: 'alive', owner: p.owner, pet: publicPet(p), now });
-}
-
-async function register(env, body) {
-  const code = normCode(body.code), secret = String(body.secret || '');
-  if (!CODE_RE.test(code) || !SECRET_RE.test(secret)) return json({ error: 'BAD_INPUT' }, 400);
-  const h = await sha(secret), p = await getPet(env.DB, code);
-  if (!p) {
-    await env.DB.prepare("INSERT OR IGNORE INTO pets (code, owner, status, secret) VALUES (?, '', 'open', ?)").bind(code, h).run();
-    const q = await getPet(env.DB, code);
-    return json(q && q.secret === h ? { ok: true } : { error: 'TAKEN' });
-  }
-  if (!p.secret && p.status !== 'open') { await env.DB.prepare('UPDATE pets SET secret = ? WHERE code = ? AND secret IS NULL').bind(h, code).run(); return json({ ok: true, claimed: true }); }
-  return json(safeEq(p.secret, h) ? { ok: true } : { error: 'TAKEN' });
-}
-
-/* "Open on another device": a one-time code, valid 10 minutes, that hands over the secret */
-async function link(env, body) {
-  const code = normCode(body.code), a = await auth(env, code, body.secret);
-  if (a.error || a.none) return json({ error: a.error || 'NO_PET' }, 403);
-  const now = Date.now();
-  await env.DB.prepare('DELETE FROM links WHERE exp < ? OR code = ?').bind(now, code).run();
-  let l = '';
-  for (let i = 0; i < 5 && !l; i++) {
-    const c = randomCode();
-    const r = await env.DB.prepare('INSERT OR IGNORE INTO links VALUES (?, ?, ?, ?)').bind(c, code, String(body.secret), now + 10 * 60e3).run();
-    if (r.meta && r.meta.changes) l = c;
-  }
-  return l ? json({ ok: true, link: l, exp: now + 10 * 60e3 }) : json({ error: 'TRY_AGAIN' }, 500);
-}
-async function join(env, body) {
-  const l = normCode(body.link);
-  if (!CODE_RE.test(l)) return json({ error: 'BAD_LINK' }, 400);
-  const r = await env.DB.prepare('SELECT * FROM links WHERE link = ?').bind(l).first();
-  if (!r || r.exp < Date.now()) return json({ error: 'BAD_LINK' });
-  await env.DB.prepare('DELETE FROM links WHERE link = ?').bind(l).run();
-  return json({ ok: true, code: r.code, secret: r.secret });
 }
 
 async function aquarium(env) {
@@ -418,17 +342,18 @@ async function admin(env, request, url) {
     const r = await db.prepare("SELECT * FROM pets WHERE status != 'open' ORDER BY bought DESC LIMIT 300").all();
     const pets = (r.results || []).map(p => { if (p.status === 'alive') simulate(p, now); return { code: p.code, ...publicPet(p) }; });
     const lg = await db.prepare('SELECT * FROM log ORDER BY t DESC LIMIT 80').all();
-    return json({ pets, log: lg.results || [], botUrl: url.origin + '/api/redeem?key=' + encodeURIComponent(env.BOT_KEY || '') + '&user=%user%&code=%rawInputUrlEncoded%', now });
+    return json({ pets, log: lg.results || [], botUrl: url.origin + '/api/redeem?key=' + encodeURIComponent(env.BOT_KEY || '') + '&user=%user%', now });
   }
-  const code = normCode(body.code);
+  const code = String(body.code || '').trim().slice(0, 40);
   let p = code ? await getPet(db, code) : null;
-  if (what === 'give') {                                   // free pet (refund / giveaway)
+  if (what === 'give') {                                   // free pet (refund / giveaway) for a Kick user
     const user = cleanUser(body.user);
-    if (!CODE_RE.test(code) || !user) return json({ error: 'BAD_INPUT' }, 400);
-    if (p && p.status !== 'dead' && p.status !== 'open') return json({ error: 'HAS_PET' });
-    if (p) { Object.assign(p, { owner: user, status: 'egg', bought: now, lives: (p.lives || 0) + 1 }); await savePet(db, p); }
-    else await db.prepare("INSERT INTO pets (code, owner, status, bought, lives) VALUES (?, ?, 'egg', ?, 1)").bind(code, user, now).run();
-    await log(db, 'admin-give', code, user);
+    if (!user) return json({ error: 'BAD_INPUT' }, 400);
+    const have = await petOf(env, user);
+    if (have && have.status !== 'dead') return json({ error: 'HAS_PET' });
+    if (have) { Object.assign(have, { owner: user, status: 'egg', bought: now, lives: (have.lives || 0) + 1 }); await savePet(db, have); }
+    else await db.prepare("INSERT OR REPLACE INTO pets (code, owner, status, bought, lives) VALUES (?, ?, 'egg', ?, 1)").bind(await kid(user), user, now).run();
+    await log(db, 'admin-give', '', user);
     return json({ ok: true });
   }
   if (!p) return json({ error: 'NOT_FOUND' }, 404);
@@ -488,15 +413,12 @@ export default {
       if (path === '/auth/kick/callback') return await kickCallback(env, request, url);
       if (path === '/api/pet' && request.method === 'POST') {
         const body = await request.json().catch(() => ({}));
-        const lg = await loginGate(env, body); if (lg) return lg;
-        const st = await getState(env, normCode(body.code), body.secret); delete st._p;
-        return json({ ...st, now: Date.now() }, st.error ? 403 : 200);
+        const user = await whoIs(env, body); if (!user) return needLogin();
+        const st = await getState(env, user); delete st._p;
+        return json({ ...st, now: Date.now() });
       }
-      if (path === '/api/register' && request.method === 'POST') return await register(env, await request.json().catch(() => ({})));
-      if (path === '/api/link' && request.method === 'POST') { const body = await request.json().catch(() => ({})); const lg = await loginGate(env, body); if (lg) return lg; return await link(env, body); }
-      if (path === '/api/join' && request.method === 'POST') return await join(env, await request.json().catch(() => ({})));
-      if (path === '/api/adopt' && request.method === 'POST') { const body = await request.json().catch(() => ({})); const lg = await loginGate(env, body); if (lg) return lg; return await adopt(env, body); }
-      if (path === '/api/act' && request.method === 'POST') { const body = await request.json().catch(() => ({})); const lg = await loginGate(env, body); if (lg) return lg; return await act(env, body); }
+      if (path === '/api/adopt' && request.method === 'POST') { const body = await request.json().catch(() => ({})); const user = await whoIs(env, body); if (!user) return needLogin(); return await adopt(env, user, body); }
+      if (path === '/api/act' && request.method === 'POST') { const body = await request.json().catch(() => ({})); const user = await whoIs(env, body); if (!user) return needLogin(); return await act(env, user, body); }
       if (path === '/api/aquarium') return await aquarium(env);
       if (path === '/api/admin') return await admin(env, request, url);
       if (path === '' || path === '/api/health') return json({ ok: true, service: 'krav0n-pets' });
