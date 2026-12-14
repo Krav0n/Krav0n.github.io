@@ -1,5 +1,5 @@
 window.KRAV0N_CONFIG = {
-  apiBase: 'https://krav0n-api.tr1xergggg.workers.dev',
+  apiBase: '',
 
   /* Kick channel (emotes are loaded from here automatically) */
   kickSlug: 'krav0n',
@@ -12,7 +12,7 @@ window.KRAV0N_CONFIG = {
   },
 
   /* Group canvas server (Cloudflare Worker, code kept on the PC). Empty = group canvas shows "not connected yet" */
-  canvasApi: 'https://krav0n-canvas.tr1xergggg.workers.dev',
+  canvasApi: '',
 
   /* Pets server (Cloudflare Worker "krav0n-pets", code in pets-worker/). Empty = pets page shows "coming soon" */
   petsApi: 'https://krav0n-pets.tr1xergggg.workers.dev',
