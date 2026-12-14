@@ -516,7 +516,8 @@ async function refund(env, redemptionId) {
 async function canvasRedeem(env, type, user) {
   const q = new URLSearchParams({ key: env.CANVAS_BOT_KEY || '', type, minutes: String(env.CANVAS_MINUTES || 20), user });
   const path = '/api/redeem?' + q;
-  const r = env.CANVAS ? await env.CANVAS.fetch('https://canvas' + path)
+  const svc = [env.CANVAS, env.CANVAS_WORKER].find(b => b && typeof b.fetch === 'function');
+  const r = svc ? await svc.fetch('https://canvas' + path)
     : await fetch(String(env.CANVAS_API || 'https://krav0n-canvas.tr1xergggg.workers.dev').replace(/\/+$/, '') + path);
   return r.status + ' ' + (await r.text()).slice(0, 200);
 }
@@ -560,7 +561,7 @@ async function kickStatus(env, url) {
   let subs = null;
   if (tok) { const r = await fetch(KICK_API + '/events/subscriptions', { headers: { Authorization: 'Bearer ' + tok } }); subs = await r.json().catch(() => r.status); }
   const lg = await env.DB.prepare("SELECT * FROM log WHERE action LIKE 'kick-%' ORDER BY t DESC LIMIT 30").all();
-  return json({ connected: !!tok, broadcaster: await kvGet(env, 'broadcaster'), canvasBinding: !!env.CANVAS, canvasKey: !!env.CANVAS_BOT_KEY, subscriptions: subs, recent: lg.results || [] });
+  return json({ connected: !!tok, broadcaster: await kvGet(env, 'broadcaster'), canvasBinding: [env.CANVAS, env.CANVAS_WORKER].some(b => b && typeof b.fetch === 'function'), canvasKey: !!env.CANVAS_BOT_KEY, subscriptions: subs, recent: lg.results || [] });
 }
 
 export default {
