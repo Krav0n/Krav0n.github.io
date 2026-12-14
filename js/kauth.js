@@ -31,15 +31,16 @@
   function prompt(reason, as) {
     if (shown) return;
     var ov = document.createElement('div'); ov.className = 'kauth-ov';
-    var b = document.createElement('div'); b.className = 'kauth-box'; ov.appendChild(b);
+    var b = document.createElement('div'); b.className = 'kauth-box'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-modal', 'true'); b.setAttribute('aria-labelledby', 'kauthTitle'); ov.appendChild(b);
     function t(tag, txt) { var n = document.createElement(tag); n.textContent = txt; b.appendChild(n); return n; }
-    t('h2', reason === 'WRONG_USER' ? 'החיה הזו שייכת למשתמש אחר' : 'צריך להתחבר עם Kick');
+    var h2 = t('h2', reason === 'WRONG_USER' ? 'החיה הזו שייכת למשתמש אחר' : 'צריך להתחבר עם Kick');
     if (reason === 'WRONG_USER') t('p', 'את/ה מחובר/ת בתור ' + (as || name()) + '. כדי להשתמש בחיה צריך להתחבר עם החשבון שקנה אותה.');
     else t('p', 'ההתחברות נעשית דרך Kick עצמו. האתר לא מקבל סיסמה, אימייל או שום פרט אחר — רק את שם המשתמש.');
     if (err) t('p', err === 'denied' ? 'ההתחברות בוטלה, אפשר לנסות שוב.' : 'ההתחברות נכשלה, נסו שוב.');
+    h2.id = 'kauthTitle';
     var a = t('a', 'התחברות עם Kick'); a.className = 'kauth-btn'; a.href = url();
     if (reason === 'WRONG_USER') { var o = t('button', 'להתנתק'); o.className = 'kauth-link'; o.type = 'button'; o.onclick = function () { ls(KEY, null); location.reload(); }; }
-    document.body.appendChild(ov); shown = ov;
+    document.body.appendChild(ov); shown = ov; try { a.focus(); } catch (e) {}
   }
   /* A small login button in the top corner (only on pages that ask for it: <body data-kauth-btn>) */
   function mountButton() {
@@ -50,7 +51,7 @@
       '.kauth-pill .kdot{width:9px;height:9px;border-radius:50%;background:#53fc18;box-shadow:0 0 8px #53fc18}@media(max-width:520px){.kauth-pill{top:8px;right:8px;padding:7px 11px;font-size:13px}}';
     document.head.appendChild(c);
     var n = name(), el = document.createElement(n ? 'button' : 'a');
-    el.className = 'kauth-pill';
+    el.className = 'kauth-pill'; el.setAttribute('aria-label', n ? 'מחובר כ-' + n + ', לחיצה להתנתקות' : 'התחברות עם Kick');
     if (n) {
       el.type = 'button'; el.title = 'לחיצה להתנתקות';
       el.innerHTML = '<span class="kdot"></span><span></span>'; el.lastChild.textContent = n;
