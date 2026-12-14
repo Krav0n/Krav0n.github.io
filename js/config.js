@@ -15,7 +15,7 @@ window.KRAV0N_CONFIG = {
   canvasApi: '',
 
   /* Pets server (Cloudflare Worker "krav0n-pets", code in pets-worker/). Empty = pets page shows "coming soon" */
-  petsApi: 'https://krav0n-pets.tr1xergggg.workers.dev',
+  petsApi: '',
   petPrice: 1000,                 // Kick channel points — only shown on the page; the real price is set in the Kick reward
   canvasPricePersonal: 650,
   canvasPriceAll: 1250,
