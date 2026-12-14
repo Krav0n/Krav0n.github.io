@@ -5,7 +5,7 @@
   var KEY = 'krav0n-kick-token', CFG = window.KRAV0N_CONFIG || window.CFG || {};
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
   var API = String(CFG.petsApi || '').replace(/\/+$/, '');
-  var page = /canvas/i.test(location.pathname) ? 'canvas' : 'pets';
+  var page = /canvas/i.test(location.pathname) ? 'canvas' : /pets/i.test(location.pathname) ? 'pets' : 'home';
 
   var h = location.hash || '', err = '';
   var mt = /[#&]kt=(k1\.[A-Za-z0-9_.-]+)/.exec(h), me = /[#&]kerr=([a-z]+)/.exec(h);
@@ -41,5 +41,26 @@
     if (reason === 'WRONG_USER') { var o = t('button', 'להתנתק'); o.className = 'kauth-link'; o.type = 'button'; o.onclick = function () { ls(KEY, null); location.reload(); }; }
     document.body.appendChild(ov); shown = ov;
   }
+  /* A small login button in the top corner (only on pages that ask for it: <body data-kauth-btn>) */
+  function mountButton() {
+    if (!document.body.hasAttribute('data-kauth-btn') || !API) return;
+    var c = document.createElement('style');
+    c.textContent = '.kauth-pill{position:fixed;top:12px;right:12px;z-index:9000;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid rgba(83,252,24,.5);background:rgba(6,19,10,.78);backdrop-filter:blur(8px);color:#e9ffe0;font:700 14px/1 system-ui,Arial,sans-serif;cursor:pointer;text-decoration:none;direction:rtl;transition:transform .2s,box-shadow .2s}' +
+      '.kauth-pill:hover{transform:translateY(-1px);box-shadow:0 0 16px rgba(83,252,24,.35)}.kauth-pill b{color:#53fc18}' +
+      '.kauth-pill .kdot{width:9px;height:9px;border-radius:50%;background:#53fc18;box-shadow:0 0 8px #53fc18}@media(max-width:520px){.kauth-pill{top:8px;right:8px;padding:7px 11px;font-size:13px}}';
+    document.head.appendChild(c);
+    var n = name(), el = document.createElement(n ? 'button' : 'a');
+    el.className = 'kauth-pill';
+    if (n) {
+      el.type = 'button'; el.title = 'לחיצה להתנתקות';
+      el.innerHTML = '<span class="kdot"></span><span></span>'; el.lastChild.textContent = n;
+      el.addEventListener('click', function () { if (confirm('להתנתק מ-Kick (' + n + ')?')) { ls(KEY, null); location.reload(); } });
+    } else {
+      el.href = url(); el.textContent = 'התחברות עם Kick';
+    }
+    document.body.appendChild(el);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountButton); else mountButton();
+
   window.KAuth = { token: token, name: name, prompt: prompt, loginUrl: url, logout: function () { ls(KEY, null); }, error: err };
 })();
