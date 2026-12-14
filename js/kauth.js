@@ -59,7 +59,8 @@
     } else {
       el.href = url(); el.textContent = 'התחברות עם Kick';
     }
-    document.body.appendChild(el);
+    var wrap = document.createElement('div'); wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'חשבון Kick');
+    wrap.appendChild(el); document.body.appendChild(wrap);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountButton); else mountButton();
 
