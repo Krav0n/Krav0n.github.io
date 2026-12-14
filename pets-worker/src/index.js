@@ -422,7 +422,7 @@ async function admin(env, request, url) {
      PET_REWARD, CANVAS_PERSONAL_REWARD, CANVAS_ALL_REWARD   exact Kick reward titles
      CANVAS_MINUTES       default 20
      OWNER_SLUG           default "krav0n"                                              */
-const OWNER_SCOPES = 'user:read events:subscribe channel:rewards:read channel:rewards:write';
+const OWNER_SCOPES = 'user:read events:subscribe channel:rewards:read channel:rewards:write kicks:read';
 const KICK_API = 'https://api.kick.com/public/v1';
 const EVENT_NAME = 'channel.reward.redemption.updated';
 const ALL_EVENTS = [EVENT_NAME, 'chat.message.sent', 'channel.subscription.gifts', 'kicks.gifted', 'livestream.status.updated'];
