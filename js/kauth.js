@@ -48,7 +48,7 @@
     var c = document.createElement('style');
     c.textContent = '.kauth-pill{position:fixed;top:36px;right:44px;z-index:9000;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid rgba(83,252,24,.5);background:rgba(6,19,10,.78);backdrop-filter:blur(8px);color:#e9ffe0;font:700 14px/1 system-ui,Arial,sans-serif;cursor:pointer;text-decoration:none;direction:rtl;transition:transform .2s,box-shadow .2s}' +
       '.kauth-pill:hover{transform:translateY(-1px);box-shadow:0 0 16px rgba(83,252,24,.35)}.kauth-pill b{color:#53fc18}' +
-      '.kauth-pill .kdot{width:9px;height:9px;border-radius:50%;background:#53fc18;box-shadow:0 0 8px #53fc18}@media(max-width:520px){.kauth-pill{top:12px;right:20px;padding:7px 11px;font-size:13px}}';
+      '.kauth-pill .kdot{width:9px;height:9px;border-radius:50%;background:#53fc18;box-shadow:0 0 8px #53fc18}@media(max-width:520px){.kauth-pill{top:10px;right:14px;padding:7px 11px;font-size:13px}}';
     document.head.appendChild(c);
     var n = name(), el = document.createElement(n ? 'button' : 'a');
     el.className = 'kauth-pill'; el.setAttribute('aria-label', n ? 'מחובר כ-' + n + ', לחיצה להתנתקות' : 'התחברות עם Kick');
