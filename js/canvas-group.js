@@ -865,9 +865,11 @@
         (access.openBy ? ' · בזכות <b>' + escapeHtml(access.openBy) + '</b>' : '') + '</span>';
     } else {
       cls = 'is-locked';
-      html = '<span class="ga-ico">🔒</span><span class="g-access-text">הקנבס נעול כרגע. כדי לצייר, קנו אחד מהפרסים בחנות הנקודות של הערוץ בקיק:' +
-        '<br>• <b>ציור אישי</b>: רק אתם מציירים 20 דקות. הזמן מתווסף אוטומטית לחשבון שלכם.' +
-        '<br>• <b>קנבס פתוח לכולם</b>: כל הצופים מציירים 20 דקות.</span>';
+      html = '<span class="ga-ico">🔒</span><span class="g-access-text"><b>הקנבס נעול</b>' +
+        '<br>כדי לצייר, קונים פרס בחנות הנקודות בקיק:' +
+        '<br>• <b>ציור אישי</b>: רק אתם מציירים, 20 דקות' +
+        '<br>• <b>קנבס פתוח</b>: כולם מציירים, 20 דקות' +
+        '<br>הזמן מתווסף לבד, אין צורך בקוד.</span>';
     }
     var key = cls + '|';
     if (cls === 'is-locked' && key === accessKey) { /* nothing ticks while locked */ }
