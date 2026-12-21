@@ -344,9 +344,9 @@
   var nameBtn = $('gNameBtn');
   var serverKnowsMe = false;
   function renderName() {
-    $('gNameText').textContent = myName ? myName : 'בחירת כינוי';
+    $('gNameText').textContent = myName ? myName : 'התחברות עם Kick';
     nameBtn.classList.toggle('is-locked', !!(myName && serverKnowsMe));
-    nameBtn.title = myName && serverKnowsMe ? 'הכינוי שלך נשמר לתמיד' : 'בחירת כינוי';
+    nameBtn.title = myName && serverKnowsMe ? 'הכינוי שלך נשמר לתמיד' : 'התחברות עם Kick';
   }
   renderName();
   function groupActive() { var v = $('groupView'); return v && v.classList.contains('active'); }
@@ -357,7 +357,9 @@
     var t = doc.querySelector('.cv-tab[data-view="personal"]'); if (t) t.click();
   });
   function askName() {
-    if (window.KAuth && window.KAuth.token()) return;   // Kick login gives the name automatically
+    /* no nickname window anymore: the name comes only from the Kick login */
+    if (window.KAuth && !window.KAuth.token() && groupActive() && !isAdmin) window.KAuth.prompt('LOGIN_REQUIRED');
+    return;
     nameInput.value = serverKnowsMe ? myName : '';
     nameRules.checked = false;
     nameErr.hidden = true;
