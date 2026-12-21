@@ -24,6 +24,7 @@
     '.kauth-box{max-width:380px;width:100%;text-align:center;background:#0b1c33;border:1px solid rgba(80,200,255,.35);border-radius:18px;padding:26px 22px;color:#e8f4ff;font:16px/1.5 system-ui,Arial,sans-serif;direction:rtl;box-shadow:0 20px 60px rgba(0,0,0,.5)}' +
     '.kauth-box h2{margin:0 0 8px;font-size:22px}.kauth-box p{margin:6px 0;opacity:.85;font-size:14.5px}' +
     '.kauth-btn{display:inline-block;margin-top:14px;padding:12px 22px;border-radius:12px;background:#53fc18;color:#06130a;font-weight:800;text-decoration:none;border:0;cursor:pointer;font-size:16px}' +
+    '.kauth-ov--inline{position:absolute;z-index:60;min-height:320px;border-radius:16px}' +
     '.kauth-link{display:block;margin:12px auto 0;background:none;border:0;color:#8fc9ff;cursor:pointer;font-size:13px;text-decoration:underline}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
@@ -41,7 +42,9 @@
     var a = t('a', 'התחברות עם Kick'); a.className = 'kauth-btn'; a.href = url();
     if (page === 'canvas' && reason !== 'WRONG_USER') { var pc = t('button', 'לקנבס האישי (בלי התחברות)'); pc.className = 'kauth-link'; pc.type = 'button'; pc.onclick = function () { hide(); var tb = document.querySelector('.cv-tab[data-view="personal"]'); if (tb) tb.click(); }; }
     if (reason === 'WRONG_USER') { var o = t('button', 'להתנתק'); o.className = 'kauth-link'; o.type = 'button'; o.onclick = function () { ls(KEY, null); location.reload(); }; }
-    document.body.appendChild(ov); shown = ov; try { a.focus(); } catch (e) {}
+    var gv = page === 'canvas' && document.getElementById('groupView');
+    if (gv) { ov.classList.add('kauth-ov--inline'); gv.style.position = 'relative'; gv.appendChild(ov); } else document.body.appendChild(ov);
+    shown = ov; try { a.focus(); } catch (e) {}
   }
   function hide() { if (shown) { shown.remove(); shown = null; } }
   /* A small login button in the top corner (only on pages that ask for it: <body data-kauth-btn>) */
