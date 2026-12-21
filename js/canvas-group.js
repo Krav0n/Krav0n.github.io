@@ -282,12 +282,12 @@
   stage.addEventListener('pointercancel', endPointer);
   stage.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !pointers.size) { hover = null; draw(); $('gCoords').textContent = '–, –'; } });
 
-  var userMoved = false;
+  var userMoved = false, needLogin = false;
   if (typeof ResizeObserver === 'function') new ResizeObserver(function () { resize(); if (!userMoved && board) fit(); }).observe(stage);
   else window.addEventListener('resize', resize);
   doc.addEventListener('cv:view', function (e) {
-    if (e.detail === 'group') { resize(); setTimeout(maybeAskName, 50); }
-    else if (!nameModal.hidden) nameModal.hidden = true;
+    if (e.detail === 'group') { resize(); setTimeout(maybeAskName, 50); if (needLogin && window.KAuth && !window.KAuth.token()) window.KAuth.prompt('LOGIN_REQUIRED'); }
+    else { if (!nameModal.hidden) nameModal.hidden = true; if (window.KAuth && window.KAuth.hide) window.KAuth.hide(); }
   });
 
   /* ── banner / cooldown UI ── */
@@ -441,7 +441,7 @@
         for (var k = 0; k < m.d.length; k += 2) putPx(m.d[k], m.d[k + 1], true);
         offCtx.putImageData(img, 0, 0); draw();
         break;
-      case 'login': if (window.KAuth) window.KAuth.prompt('LOGIN_REQUIRED'); break;
+      case 'login': needLogin = true; if (window.KAuth && $('groupView').classList.contains('active')) window.KAuth.prompt('LOGIN_REQUIRED'); break;
       case 'online': $('gOnline').textContent = String(m.n); break;
       case 'name':
         if (m.ok) {

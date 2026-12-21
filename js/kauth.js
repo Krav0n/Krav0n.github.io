@@ -39,9 +39,11 @@
     if (err) t('p', err === 'denied' ? 'ההתחברות בוטלה, אפשר לנסות שוב.' : 'ההתחברות נכשלה, נסו שוב.');
     h2.id = 'kauthTitle';
     var a = t('a', 'התחברות עם Kick'); a.className = 'kauth-btn'; a.href = url();
+    if (page === 'canvas' && reason !== 'WRONG_USER') { var pc = t('button', 'לקנבס האישי (בלי התחברות)'); pc.className = 'kauth-link'; pc.type = 'button'; pc.onclick = function () { hide(); var tb = document.querySelector('.cv-tab[data-view="personal"]'); if (tb) tb.click(); }; }
     if (reason === 'WRONG_USER') { var o = t('button', 'להתנתק'); o.className = 'kauth-link'; o.type = 'button'; o.onclick = function () { ls(KEY, null); location.reload(); }; }
     document.body.appendChild(ov); shown = ov; try { a.focus(); } catch (e) {}
   }
+  function hide() { if (shown) { shown.remove(); shown = null; } }
   /* A small login button in the top corner (only on pages that ask for it: <body data-kauth-btn>) */
   function mountButton() {
     if (!document.body.hasAttribute('data-kauth-btn') || !API) return;
@@ -64,5 +66,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountButton); else mountButton();
 
-  window.KAuth = { token: token, name: name, prompt: prompt, loginUrl: url, logout: function () { ls(KEY, null); }, error: err };
+  window.KAuth = { token: token, name: name, prompt: prompt, hide: hide, loginUrl: url, logout: function () { ls(KEY, null); }, error: err };
 })();
