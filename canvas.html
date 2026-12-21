@@ -45,12 +45,12 @@
   </div>
 
   <div class="cv-tabs" role="tablist" aria-label="סוג קנבס">
-    <button class="cv-tab active" type="button" role="tab" data-view="group" aria-selected="true"><i class="fa-solid fa-users" aria-hidden="true"></i> קנבס קבוצתי</button>
-    <button class="cv-tab" type="button" role="tab" data-view="personal" aria-selected="false"><i class="fa-solid fa-image" aria-hidden="true"></i> קנבס אישי</button>
+    <button class="cv-tab" type="button" role="tab" data-view="group" aria-selected="false"><i class="fa-solid fa-users" aria-hidden="true"></i> קנבס קבוצתי</button>
+    <button class="cv-tab active" type="button" role="tab" data-view="personal" aria-selected="true"><i class="fa-solid fa-image" aria-hidden="true"></i> קנבס אישי</button>
   </div>
 
   <!-- ═══════════════ GROUP CANVAS ═══════════════ -->
-  <section class="cv-view active" id="groupView" aria-label="קנבס קבוצתי">
+  <section class="cv-view" id="groupView" aria-label="קנבס קבוצתי">
     <div class="g-layout">
       <div class="g-main">
         <div class="g-bar">
@@ -205,7 +205,7 @@
   </section>
 
   <!-- ═══════════════ PERSONAL CANVAS ═══════════════ -->
-  <section class="cv-view" id="personalView" aria-label="קנבס אישי">
+  <section class="cv-view active" id="personalView" aria-label="קנבס אישי">
     <div class="p-layout">
       <div class="p-tools" role="toolbar" aria-label="כלי ציור">
         <div class="p-group">
@@ -342,10 +342,11 @@
     document.getElementById('groupView').classList.toggle('active', view === 'group');
     document.getElementById('personalView').classList.toggle('active', view === 'personal');
     document.dispatchEvent(new CustomEvent('cv:view', { detail: view }));
-    if (push && history.replaceState) history.replaceState(null, '', view === 'personal' ? '#personal' : location.pathname);
+    if (push && history.replaceState) history.replaceState(null, '', view === 'group' ? '#group' : location.pathname);
   }
   tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.dataset.view, true); }); });
-  if (location.hash === '#personal') show('personal', false);
+  /* personal canvas is the default; group only via its tab or #group / #admin / #mod */
+  if (/^#(group|admin|mod)$/.test(location.hash)) show('group', false); else show('personal', false);
   window.addEventListener('hashchange', function () { if (location.hash === '#personal') show('personal', false); else if (location.hash === '#group' || location.hash === '#admin' || location.hash === '#mod') show('group', false); });
   document.querySelectorAll('.cv-modal [data-close]').forEach(function (b) {
     b.addEventListener('click', function () { b.closest('.cv-modal').hidden = true; });
